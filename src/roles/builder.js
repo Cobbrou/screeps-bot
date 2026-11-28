@@ -28,9 +28,10 @@ const REPAIR_RATIO = 0.8;
 // La cible est gardée jusqu'à réparation complète. Vrai si le créep a une structure à réparer.
 function repair(creep, ratio) {
   let damaged = Game.getObjectById(creep.memory.repairId);
-  if (!damaged || damaged.hits === damaged.hitsMax) {
+  // Hors des murs sous menace (defense.unsafe) : cible abandonnée.
+  if (!damaged || damaged.hits === damaged.hitsMax || defense.unsafe(creep.room, damaged.pos)) {
     const candidates = creep.room.find(FIND_STRUCTURES, {
-      filter: (s) => s.hits < s.hitsMax * ratio
+      filter: (s) => s.hits < s.hitsMax * ratio && !defense.unsafe(creep.room, s.pos)
         && s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART,
     });
     damaged = candidates.length ? creep.pos.findClosestByPath(candidates) : null;
@@ -53,7 +54,7 @@ const FORTIFY_STEP = 50000;
 // Vrai si le créep a de quoi réparer.
 function fortify(creep) {
   let damaged = Game.getObjectById(creep.memory.fortifyId);
-  if (!damaged || damaged.hits >= creep.memory.fortifyUntil) {
+  if (!damaged || damaged.hits >= creep.memory.fortifyUntil || defense.unsafe(creep.room, damaged.pos)) {
     damaged = defense.damagedStructure(creep.room);
     creep.memory.fortifyId = damaged ? damaged.id : undefined;
     creep.memory.fortifyUntil = damaged ? Math.min(defense.repairTarget(damaged), damaged.hits + FORTIFY_STEP) : undefined;
@@ -73,7 +74,8 @@ function build(creep) {
   // Un créep (y compris le builder lui-même) sur le chantier d'une structure bloquante (mur...) empêche de la construire
   // (ERR_INVALID_TARGET) : chantier ignoré tant que la case est occupée, sinon le builder s'y bloquerait indéfiniment.
   const sites = creep.room.find(FIND_MY_CONSTRUCTION_SITES, {
-    filter: (s) => !OBSTACLE_OBJECT_TYPES.includes(s.structureType) || !s.pos.lookFor(LOOK_CREEPS).length,
+    filter: (s) => (!OBSTACLE_OBJECT_TYPES.includes(s.structureType) || !s.pos.lookFor(LOOK_CREEPS).length)
+      && !defense.unsafe(creep.room, s.pos),
   });
   const site = target(creep.room, sites);
   creep.memory.siteId = site ? site.id : undefined;

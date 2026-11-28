@@ -100,5 +100,15 @@ const fort = {
 };
 assert.deepStrictEqual({ ...defense.post(fort, [{ pos: { x: 1, y: 25 } }]) }, { x: 14, y: 25, roomName: 'W1N1' });
 assert.strictEqual(defense.post(fort, []), undefined);
+// Builders : hors des murs interdit seulement sous menace (FIND_HOSTILE_CREEPS, find filtré par dangerous).
+global.FIND_HOSTILE_CREEPS = 101;
+const shooter = creep('deadlydd', [RANGED_ATTACK], 1, 25);
+const besieged = Object.assign({}, fort, {
+  find: (type, opts) => (type === FIND_HOSTILE_CREEPS ? [shooter].filter(opts.filter) : fort.find()),
+});
+assert.ok(defense.unsafe(besieged, { x: 5, y: 25 }));
+assert.ok(!defense.unsafe(besieged, { x: 10, y: 25 }));
+assert.ok(!defense.unsafe(besieged, { x: 20, y: 25 }));
+assert.ok(!defense.unsafe(Object.assign({}, besieged, { find: (type) => (type === FIND_HOSTILE_CREEPS ? [] : fort.find()) }), { x: 5, y: 25 }));
 
 console.log('defense : ok');

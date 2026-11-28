@@ -103,12 +103,14 @@ function repairTarget(s) {
 // sauf rempart mourant : ils restent debout sans être montés.
 // La cible est reprise jusqu'à la prochaine recherche, qui a lieu tous les REPAIR_SCAN_INTERVAL ticks et prend
 // la pire structure : un mur s'arrête donc vers REPAIR_RATIO de sa cible, dès qu'un autre est plus abîmé.
+// Structures hors des murs ignorées tant qu'un hostile dangereux est dans la salle (voir unsafe).
 function damagedStructure(room) {
+  const outside = (o) => unsafe(room, o.pos);
   const cached = repairCache[room.name];
   if (cached && Game.time - cached.time < REPAIR_SCAN_INTERVAL) {
     if (!cached.id) return null;
     const target = Game.getObjectById(cached.id);
-    if (target && target.hits < repairTarget(target)) return target;
+    if (target && target.hits < repairTarget(target) && !outside(target)) return target;
   }
   // Pire structure hors murs, et pire mur : chacun sous REPAIR_RATIO de sa cible.
   const worst = {
@@ -124,6 +126,7 @@ function damagedStructure(room) {
   const covered = new Set(structures.filter((s) => !UNCOVERED.includes(s.structureType)).map(key));
   const idle = quiet(room);
   for (const s of structures) {
+    if (outside(s)) continue;
     if (s.structureType === STRUCTURE_WALL && !cut.has(key(s))) continue;
     if (planned && s.structureType === STRUCTURE_RAMPART && !cut.has(key(s)) && !covered.has(key(s))) continue;
     const dying = s.structureType === STRUCTURE_RAMPART && s.hits <= RAMPART_DYING;
@@ -420,6 +423,16 @@ function inBase(room, pos) {
   return !cells || cells.has(pos.x * 50 + pos.y);
 }
 
+// Vrai si `pos` est hors des murs (ni intérieur ni coupe) alors qu'un hostile dangereux est dans la salle :
+// builders et réparations n'y vont pas. Le 2026-11-28, un builder d'E25S3 est sorti réparer une route de la poche ouest
+// sous le tir de deadlydd et y est mort.
+function unsafe(room, pos) {
+  const cells = threats(room).length && insideCells(room);
+  if (!cells) return false;
+  const k = pos.x * 50 + pos.y;
+  return !cells.has(k) && !room.memory.plan.cut.includes(k);
+}
+
 // Créeps de joueurs qui attaquent la salle : démanteleurs ou armés (pas les Invaders, que les tours achèvent,
 // ni un drainer fait que de HEAL).
 function raiders(room) {
@@ -598,5 +611,6 @@ module.exports.secure = secure;
 module.exports.inBase = inBase;
 module.exports.insideCells = insideCells;
 module.exports.post = post;
+module.exports.unsafe = unsafe;
 module.exports.VITAL_RAMPART_FLOOR = VITAL_RAMPART_FLOOR;
 module.exports.standable = standable;
