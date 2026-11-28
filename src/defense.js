@@ -64,6 +64,11 @@ const sidesCache = {};
 const repairCache = {};
 // Cible commune des tours et des défenseurs, par salle, recalculée à chaque tick.
 const targetCache = {};
+// Cases de poste des gardiens par salle ({ cut, cells }), comme insideCache.
+const postCache = {};
+// Distance minimale (en cases) entre un poste de gardien et toute case hors des murs : hors de portée de RANGED_ATTACK (3)
+// d'un tireur collé à la coupe, une case de marge pour le placement à portée 1 du poste.
+const POST_MARGIN = 5;
 
 // Vrai si le créep hostile est dangereux (voir DANGEROUS).
 function dangerous(c) {
@@ -281,6 +286,55 @@ function insideCells(room) {
   }
   insideCache[room.name] = { cut: id, cells };
   return cells;
+}
+
+// Cases intérieures (x * 50 + y) à POST_MARGIN cases au moins de toute case praticable hors des murs. null sans coupe.
+function postCells(room) {
+  const inside = insideCells(room);
+  if (!inside) return null;
+  const id = room.memory.plan.cut.join();
+  const cached = postCache[room.name];
+  if (cached && cached.cut === id) return cached.cells;
+  const terrain = room.getTerrain();
+  const cut = new Set(room.memory.plan.cut);
+  const near = new Set();
+  for (let x = 0; x < 50; x++) {
+    for (let y = 0; y < 50; y++) {
+      const k = x * 50 + y;
+      if (inside.has(k) || cut.has(k) || terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+      for (let dx = 1 - POST_MARGIN; dx < POST_MARGIN; dx++) {
+        for (let dy = 1 - POST_MARGIN; dy < POST_MARGIN; dy++) near.add((x + dx) * 50 + y + dy);
+      }
+    }
+  }
+  const cells = [...inside].filter((k) => !near.has(k));
+  postCache[room.name] = { cut: id, cells };
+  return cells;
+}
+
+// Poste des gardiens face à des hostiles hors des murs : la case de postCells la plus proche d'eux, d'où ils
+// rejoignent vite une brèche sans offrir de cible aux tireurs du dehors. undefined sans coupe ou sans case sûre.
+// Le 2026-11-28, deadlydd campait en x=1 d'E25S3 sans tirer ; postés au spawn, les gardiens étaient à 11 cases de la coupe.
+function post(room, hostiles) {
+  const cells = postCells(room);
+  if (!cells || !cells.length || !hostiles.length) return undefined;
+  let best;
+  let bestRange = Infinity;
+  for (const k of cells) {
+    const x = Math.floor(k / 50);
+    const y = k % 50;
+    // Portée, puis distance de Manhattan pour départager : la case en face d'eux plutôt qu'en biais.
+    const range = Math.min(...hostiles.map((h) => {
+      const dx = Math.abs(h.pos.x - x);
+      const dy = Math.abs(h.pos.y - y);
+      return Math.max(dx, dy) + (dx + dy) / 100;
+    }));
+    if (range < bestRange) {
+      best = k;
+      bestRange = range;
+    }
+  }
+  return new RoomPosition(Math.floor(best / 50), best % 50, room.name);
 }
 
 // Appelle `fn` pour chaque case voisine de `k` (x * 50 + y) dans la salle.
@@ -543,5 +597,6 @@ module.exports.repairTarget = repairTarget;
 module.exports.secure = secure;
 module.exports.inBase = inBase;
 module.exports.insideCells = insideCells;
+module.exports.post = post;
 module.exports.VITAL_RAMPART_FLOOR = VITAL_RAMPART_FLOOR;
 module.exports.standable = standable;

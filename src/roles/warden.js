@@ -33,9 +33,12 @@ module.exports.run = function (creep) {
   const allowed = armed ? raiders.filter((h) => defense.inBase(creep.room, h.pos)) : raiders;
   const enemy = pick(creep, allowed);
   if (!enemy) {
-    // Poste : le spawn le plus proche du centre de la salle, d'où il rejoint vite n'importe quel côté de la coupe.
-    const post = new RoomPosition(25, 25, creep.room.name).findClosestByRange(FIND_MY_SPAWNS) || creep.room.controller;
-    if (post && !creep.pos.inRangeTo(post, 3)) move.to(creep, post, { range: 3 });
+    // Poste : face aux hostiles restés dehors, derrière la coupe hors de portée de leur tir (defense.post) ;
+    // sinon le spawn le plus proche du centre de la salle, d'où il rejoint vite n'importe quel côté de la coupe.
+    const front = defense.post(creep.room, raiders);
+    const post = front || new RoomPosition(25, 25, creep.room.name).findClosestByRange(FIND_MY_SPAWNS) || creep.room.controller;
+    const range = front ? 1 : 3;
+    if (post && !creep.pos.inRangeTo(post, range)) move.to(creep, post, { range });
     // Un hostile au contact est frappé quand même (raid armé collé à un rempart où il se tient).
     const near = creep.pos.findInRange(raiders, 1)[0];
     if (near) creep.attack(near);

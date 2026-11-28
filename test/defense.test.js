@@ -89,4 +89,16 @@ assert.strictEqual(defense.quiet(corridor).size, 0);
 corridor.memory.quietSides = [3];
 assert.deepStrictEqual([...defense.quiet(corridor)], [40 * 50 + 25]);
 
+// Poste des gardiens : coupe en x = 10 sur toute la hauteur, hostiles dehors en x = 1. Le poste est la case intérieure
+// la plus proche d'eux à 5 cases au moins de tout le dehors (x <= 9), soit x = 14, hors de portée de leur tir.
+global.RoomPosition = function (x, y, roomName) { Object.assign(this, { x, y, roomName }); };
+const fort = {
+  name: 'W1N1',
+  memory: { plan: { cut: Array.from({ length: 50 }, (_, y) => 10 * 50 + y) } },
+  find: () => [{ pos: { x: 40, y: 25 } }],
+  getTerrain: () => ({ get: () => 0 }),
+};
+assert.deepStrictEqual({ ...defense.post(fort, [{ pos: { x: 1, y: 25 } }]) }, { x: 14, y: 25, roomName: 'W1N1' });
+assert.strictEqual(defense.post(fort, []), undefined);
+
 console.log('defense : ok');
