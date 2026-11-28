@@ -120,7 +120,7 @@ assert.strictEqual(boost.factor(room({ KO: 300, energy: 840 }, {}), 14), 1);
 assert.strictEqual(boost.parts(room({ GH: 900, energy: 840 }, {}), 14), 0);
 delete Memory.war;
 
-// Vigilance (mode sans échec indisponible) : le lab passe en attaque, achat pour 128 ATTACK (3 840 unités).
+// Vigilance (mode sans échec indisponible) : le lab passe en attaque, achat pour 64 ATTACK (1 920 unités).
 Game.rooms = { E25S3: { name: 'E25S3' } };
 vigilant.add('E25S3');
 orders.push({ id: 'uh', resourceType: 'UH', price: 643, amount: 1000, roomName: 'E20S5' });
@@ -134,9 +134,9 @@ assert.deepStrictEqual(boost.purchase(room({}, { energy: 5000 })), { order: orde
 // UH déjà en stock : on rachète de l'UH, même rare.
 assert.strictEqual(boost.purchase(room({ UH: 300 }, {})).order.id, 'uh');
 Game.market.credits = 55e6;
-// Lab rempli jusqu'à sa capacité, pas jusqu'aux 128 parties : plein, il ne réclame plus rien.
-assert.strictEqual(boost.labJob(room({ UH: 3000, energy: 2000 }, { UH: 840 })), undefined);
-assert.strictEqual(boost.labJob(room({ UH: 2900, energy: 2000 }, { UH: 840 })).resource, 'UH');
+// Lab rempli jusqu'aux 64 parties : plein, il ne réclame plus rien.
+assert.strictEqual(boost.labJob(room({ UH: 1920, energy: 2000 }, { UH: 840 })), undefined);
+assert.strictEqual(boost.labJob(room({ UH: 1800, energy: 2000 }, { UH: 840 })).resource, 'UH');
 assert.ok(boost.attackReady(room({ UH: 960, energy: 1280 }, {}), 32));
 assert.ok(!boost.attackReady(room({ GH: 960, energy: 1280 }, {}), 32));
 vigilant.clear();

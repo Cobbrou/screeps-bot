@@ -52,14 +52,11 @@ const FORTIFY_BUILDERS = 3;
 // Au pied de guerre (defense.exposed : coupe visée à 2 M, ~50 M de PV à monter sur E25S3), 5 builders.
 const FORTIFY_BUILDERS_WAR = 5;
 const FORTIFY_FLOOR = 30000;
-// Gardiens (rôle warden) pendant toute la vigilance (defense.vigil) : 4 d'emblée. Créés au premier raid, les renforts
-// (144 ticks de spawn chacun) arrivaient après la brèche (~60 ticks par case à 435 000). Il en faut 4 boostés pour
-// dépasser le soin de deux soigneurs T3 (1 440/tick) à travers les TOUGH XGHO2 (×0,3) du démanteleur.
-const WARDENS = 4;
-// Hors raid (aucun defense.raiders), 2 seulement : à 3 360 d'énergie le gardien, les 4 vidaient le stockage d'E25S3
-// (17 000 le 2026-11-28, contre 105 000 la veille). Les 2 autres sortent dès qu'un raid entre.
-// ponytail: les renforts (144 ticks de spawn) arrivent après ~90 ticks de brèche par mur à 650 000 ; repasser à 4 fixes si un raid perce.
-const WARDENS_CALM = 2;
+// Gardiens (rôle warden) pendant toute la vigilance (defense.vigil) : 2, raid ou non. À 3 360 d'énergie le gardien, 4
+// vidaient le stockage d'E25S3 (17 000 le 2026-11-28, contre 105 000 la veille), et deadlydd campait au bord de la salle
+// sans tirer pour les faire sortir en série. Deux boostés UH tuent encore un démanteleur T3 (voir test/defense).
+// ponytail: effectif fixe ; remonter à 4 sur raid si une coupe à 650 000 cède avant qu'ils l'aient tué.
+const WARDENS = 2;
 // Stockage bas (room.memory.storageLow) : au moins 2 haulers, pour qu'un hauler mort ne laisse pas spawn et
 // extensions vides (E25S3, 2026-11-28 : un seul hauler, extensions à 13 %).
 const STORAGE_LOW_HAULERS = 2;
@@ -305,7 +302,7 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
     // sur une source sans lien), et c'est le mineur qui doit passer, pas 81 ticks de spawn de filler.
     filler: room.storage && sources.hubLink(room) && !need && list.every((s) => sources.sourceLink(s)) ? 1 : 0,
     // Juste après l'économie de base : sans mode sans échec, la coupe ne tient que par eux face à un raid boosté.
-    warden: defense.vigil(room) ? (defense.raiders(room).length ? WARDENS : WARDENS_CALM) : 0,
+    warden: defense.vigil(room) ? WARDENS : 0,
     // Expansion et soutien d'une salle jeune avant la récolte distante, qui ne prend alors que le temps de spawn restant.
     // Le 2026-11-25, le claimer d'un voisin est entré dans E24S3 5 ticks après que nous l'avons prise.
     claimer: expanding && !expansion.claimed() ? 1 : 0,
