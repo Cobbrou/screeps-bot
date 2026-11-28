@@ -36,12 +36,13 @@ function storageLow(room) {
 
 // Vrai si l'amélioration doit attendre : stockage bas, hostiles hors mode sans échec ou chantiers en cours
 // (voir defense.secure). Les réparations ne la bloquent pas.
-// Toujours pendant une guerre (Memory.war, voir expansion) ou la vigilance (defense.vigil, mode sans échec
-// indisponible) : l'énergie va à la défense et à l'attaque.
+// Toujours pendant une guerre (Memory.war, voir expansion) : l'énergie va à l'attaque.
+// La vigilance (defense.vigil) ne la bloque plus : le 2026-11-28, deadlydd entrait et sortait d'E25S3 sans attaquer, et
+// la salle ne s'améliorait plus pendant les ~32 h de recharge du mode sans échec. Un raid dans les murs l'arrête (secure).
 // Jamais en cas de rétrogradation proche (drapeau room.memory.downgrade posé par le spawner).
 function paused(room) {
   if (room.memory.downgrade) return false;
-  if (Memory.war || defense.vigil(room)) return true;
+  if (Memory.war) return true;
   if (storageLow(room)) return true;
   return !defense.secure(room);
 }
