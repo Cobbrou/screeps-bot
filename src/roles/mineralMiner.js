@@ -8,11 +8,17 @@ const MINERAL_STOCK = 100000;
 
 const extractor = (mineral) => mineral.pos.lookFor(LOOK_STRUCTURES).find((s) => s.structureType === STRUCTURE_EXTRACTOR);
 
-// Vrai s'il faut un mineur de minerai : extracteur et conteneur construits, gisement non épuisé, stockage pas vide (boost.scarce).
+// Place libre du conteneur sous laquelle aucun mineur n'est créé : il attendrait le transporteur sans récolter.
+// Le 2026-11-28 à E25S3, un mineur de 32 WORK est sorti pour un conteneur à 1 992 / 2 000 de H.
+const BOX_ROOM = 500;
+
+// Vrai s'il faut un mineur de minerai : extracteur et conteneur construits, conteneur pas plein (BOX_ROOM),
+// gisement non épuisé, stockage pas vide (boost.scarce).
 function wanted(room) {
   const mineral = room.find(FIND_MINERALS)[0];
+  const box = mineral && sources.container(mineral);
   return !!mineral && mineral.mineralAmount > 0 && !!room.storage && !boost.scarce(room)
-    && !!extractor(mineral) && !!sources.container(mineral)
+    && !!extractor(mineral) && !!box && box.store.getFreeCapacity() >= BOX_ROOM
     && (room.storage.store[mineral.mineralType] || 0)
       + ((room.terminal && room.terminal.store[mineral.mineralType]) || 0) < MINERAL_STOCK;
 }
