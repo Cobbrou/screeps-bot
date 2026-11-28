@@ -14,6 +14,30 @@ const TOWER_REFILL = 200;
 const DANGER_RANGE = 5;
 // Hauler à moitié plein : reprise minimale au pied de sa source pour compléter, sinon il part livrer.
 const MIN_TOPUP = 100;
+// Ticks gardés en plus de l'aller-retour estimé avant une collecte : ramassage, détours.
+const END_MARGIN = 20;
+
+// Vrai si le hauler mourra avant d'avoir rapporté l'énergie de `pos` au stockage (ou au spawn) : aller à vide
+// à 1 tick par case, retour chargé à 2 (hors route ; sur route, la marge couvre les détours du chemin réel).
+// Le 2026-11-28 sur E25S3, un hauler à ~30 ticks de vie est parti vider la pierre tombale d'un invader à 39,38,
+// mort plein (700) sur le chemin du retour.
+function tooOld(creep, pos) {
+  const home = creep.room.storage || creep.pos.findClosestByRange(FIND_MY_SPAWNS);
+  if (!home || creep.ticksToLive === undefined) return false;
+  return creep.ticksToLive <= creep.pos.getRangeTo(pos) + 2 * home.pos.getRangeTo(pos) + END_MARGIN;
+}
+
+// Hauler trop vieux pour une autre collecte : livre ce qu'il porte, sinon se recycle au spawn le plus proche
+// (l'énergie de sa vie restante revient dans une pierre tombale).
+function retire(creep) {
+  if (creep.store[RESOURCE_ENERGY]) {
+    startDelivery(creep);
+    deliver(creep);
+    return;
+  }
+  const spawn = creep.pos.findClosestByRange(FIND_MY_SPAWNS);
+  if (spawn && spawn.recycleCreep(creep) === ERR_NOT_IN_RANGE) move.to(creep, spawn, { range: 1 });
+}
 
 // Tas d'énergie le plus gros au pied de la source (posé par un mineur sans conteneur, ou débordement du conteneur).
 function pileAt(source) {
@@ -154,6 +178,7 @@ function headBack(creep) {
   if (!t) return;
   const pos = t.wait ? t.wait.pos : t.pos;
   const range = t.wait ? t.range : 1;
+  if (tooOld(creep, pos)) return;
   if (!creep.pos.inRangeTo(pos, range)) move.to(creep, pos, { range });
 }
 
@@ -167,9 +192,14 @@ function startDelivery(creep) {
 // Prend l'énergie choisie par pickupTarget. Rien à prendre avec au moins la moitié de sa capacité : on livre
 // plutôt que d'attendre. Le remplissage en passant n'a lieu qu'en chemin : transfer et withdraw au même tick
 // ne sont pas garantis.
+// Trop vieux pour l'aller-retour (tooOld) : il prend sa retraite (retire) au lieu de mourir en chemin.
 function collect(creep) {
   const t = pickupTarget(creep);
   if (!t) return;
+  if (tooOld(creep, t.wait ? t.wait.pos : t.pos)) {
+    retire(creep);
+    return;
+  }
   if (t.wait) {
     // Vide et sans source à vider : va chercher le minerai abandonné au sol ou dans une pierre tombale
     // (mineralHauler.leftover, il disparaît), sinon celui de l'extracteur (LOAD au moins), déchargé par run.
