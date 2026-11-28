@@ -507,7 +507,7 @@ module.exports.run = function () {
     // sans trajet noté, il comptait jusqu'à sa mort et son successeur partait trop tard. Le 2026-11-23, mort 10 ticks
     // après la réouverture d'E25S4, tueur suivant arrivé 259 ticks après elle.
     const remoteRole = creep.memory.role === 'remoteMiner' || creep.memory.role === 'remoteHauler';
-    const lead = ['hauler', 'remoteHauler', 'filler'].includes(creep.memory.role) ? 0
+    const lead = ['hauler', 'remoteHauler', 'filler', 'defender', 'warden'].includes(creep.memory.role) ? 0
       : creep.memory.role === 'keeperKiller' ? creep.memory.travel || 0
         // Mineur : plus le plus long spawn possible (MINER_SPAWN_WAIT), pour qu'un spawn se libère à temps.
         : creep.memory.role === 'miner' && creep.memory.travel !== undefined ? creep.memory.travel + MINER_SPAWN_WAIT : creep.memory.travel;
@@ -516,8 +516,10 @@ module.exports.run = function () {
     // qu'après le spawner (upgrader.run, même condition) : sans ça, un builder neuf au premier tick de chaque lot.
     const role = creep.memory.role === 'upgrader' && creep.name.startsWith('builder-') && creep.room.name === room
       && upgraders.builderWork(creep.room) ? 'builder' : creep.memory.role;
-    // Upgrader, filler et tueur de keepers en fin de vie ne comptent plus : leur successeur prend la relève sans trou.
-    if (!(dying && ['upgrader', 'filler', 'keeperKiller'].includes(role))) {
+    // Upgrader, filler, tueur de keepers, défenseur et gardien en fin de vie ne comptent plus : leur successeur prend
+    // la relève sans trou. Le 2026-11-28, le défenseur d'E25S3 est mort de vieillesse pendant que l'équipe de deadlydd
+    // entrait par l'ouest, sans remplaçant : le spawn venait de partir sur un builder.
+    if (!(dying && ['upgrader', 'filler', 'keeperKiller', 'defender', 'warden'].includes(role))) {
       counts[room][role] = (counts[room][role] || 0) + 1;
     }
     if (creep.memory.role === 'miner') addMiner(creep.memory.sourceId, creep.body, dying);
