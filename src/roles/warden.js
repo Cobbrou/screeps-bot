@@ -1,6 +1,7 @@
 const move = require('../move');
 const defense = require('../defense');
 const boost = require('../boost');
+const remoteMining = require('../remoteMining');
 
 // Gardien au contact (ATTACK) : tient la coupe quand le mode sans échec n'est pas disponible (defense.vigil).
 // Le 2026-11-27, deadlydd a percé la coupe d'E25S3 avec deux démanteleurs et deux soigneurs boostés, sans aucune partie
@@ -21,6 +22,8 @@ function pick(creep, allowed) {
 }
 
 module.exports.run = function (creep) {
+  // De trop (memory.surplus, posé à la main) : recyclé au spawn le plus proche, qui rend l'énergie de sa vie restante.
+  if (creep.memory.surplus && remoteMining.goRecycle(creep, creep.room)) return;
   if (creep.memory.boost && boost.apply(creep)) return;
   const raiders = defense.raiders(creep.room);
   // Boost seulement face à un raid (pas pour un Invader ou un drainer) : chaque boost coûte ~600 000 crédits d'UH.
