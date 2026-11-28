@@ -25,6 +25,9 @@ module.exports.run = function (creep) {
     intel.record(creep.room);
     creep.memory.scanned = here;
   }
+  // Voisine de sa salle fermée par des joueurs à revoir (intel.unseen) : il y va d'abord, keepers ou non.
+  const check = Object.values(Game.map.describeExits(creep.memory.room) || {}).find(intel.unseen);
+  if (check && check !== here) creep.memory.target = check;
   if (!creep.memory.target || creep.memory.target === here) {
     const list = exits(here);
     const age = (name) => (intel.get(name) ? intel.get(name).time : 0);

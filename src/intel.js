@@ -172,14 +172,29 @@ function safe(name) {
   return reopenIn(name) === 0;
 }
 
-// Ticks avant que la salle redevienne sûre (voir safe) : 0 si elle l'est, la fin de HOSTILE_COOLDOWN après des hostiles,
-// Infinity si elle ne le redeviendra pas d'elle-même (à nous, prise, réservée, cœur d'Invader, inconnue).
+// Ticks avant que la salle redevienne sûre (voir safe) : 0 si elle l'est, la fin de HOSTILE_COOLDOWN après des Invaders,
+// Infinity si elle ne le redeviendra pas d'elle-même (à nous, prise, réservée, cœur d'Invader, inconnue, joueurs : voir players).
 function reopenIn(name) {
   const room = Game.rooms[name];
   if (room && room.controller && room.controller.my) return Infinity;
   const i = get(name);
   const open = keeperRoom(name) ? !!(i && i.sourcePos && !i.core) : free(name);
-  return open ? Math.max(0, i.hostile + HOSTILE_COOLDOWN + 1 - Game.time) : Infinity;
+  if (!open || players(i)) return Infinity;
+  return Math.max(0, i.hostile + HOSTILE_COOLDOWN + 1 - Game.time);
+}
+
+// Vrai si des joueurs ont fermé la salle et qu'elle n'a pas été revue après HOSTILE_COOLDOWN. Contrairement aux
+// Invaders, ils peuvent camper hors de vue : le 2026-11-28 sur E25S4, un duo de deadlydd posté à la sortie vers E25S3
+// a vu arriver tueur, mineur et transporteur, relancés à l'aveugle à la fin du délai. Seul un nouveau passage (record,
+// par l'éclaireur : voir unseen) la rouvre, s'il ne les y voit plus.
+function players(i) {
+  return !!(i && i.hostile && !i.invader && i.time <= i.hostile + HOSTILE_COOLDOWN);
+}
+
+// Vrai si la salle, fermée par des joueurs (players), a fini son HOSTILE_COOLDOWN sans être revue : l'éclaireur va voir.
+function unseen(name) {
+  const i = get(name);
+  return players(i) && Game.time > i.hostile + HOSTILE_COOLDOWN;
 }
 
 // Vrai si un remoteDefender doit y aller : cœur d'Invader (hors salle à keepers, où sont les forteresses à tours),
@@ -204,4 +219,4 @@ function clear(name) {
   if (i) Object.assign(i, { hostile: 0, invader: false, force: null });
 }
 
-module.exports = { KEEPER, threats, force, get, record, watch, skip, safe, reopenIn, invaded, keeperInvaded, invaderReserved, core, clear, me, reservedByMe, keeperRoom, friendly, route };
+module.exports = { KEEPER, threats, force, get, record, watch, skip, safe, reopenIn, unseen, invaded, keeperInvaded, invaderReserved, core, clear, me, reservedByMe, keeperRoom, friendly, route };

@@ -201,7 +201,9 @@ function needsRepair(room) {
 // Vrai si une voisine où l'éclaireur peut aller (scout.exits) est inconnue ou pas revue depuis SCOUT_REFRESH ticks :
 // un éclaireur part la rafraîchir (et erre plus loin pendant sa vie, ce qui alimente aussi l'expansion).
 // Sinon aucun : il ne ferait que coûter. Les voisines où il ne va jamais resteraient inconnues pour toujours.
+// Aussi une voisine fermée par des joueurs à revoir (intel.unseen), salle à keepers comprise : elle ne rouvre qu'à son passage.
 function needsScout(room) {
+  if (Object.values(Game.map.describeExits(room.name) || {}).some(intel.unseen)) return true;
   return scout.exits(room.name).some((name) => {
     const i = intel.get(name);
     return !i || Game.time - i.time > SCOUT_REFRESH;

@@ -84,11 +84,22 @@ intel.clear('E25S4');
 assert.ok(intel.safe('E25S4') && !intel.keeperInvaded('E25S4'));
 // Salle normale sans contrôleur libre : toujours fermée.
 assert.ok(!intel.safe('E25S2'));
-// Réouverture (recyclage des créeps distants) : 0 si sûre, fin de HOSTILE_COOLDOWN après des hostiles, jamais sinon.
+// Réouverture (recyclage des créeps distants) : 0 si sûre, fin de HOSTILE_COOLDOWN après des Invaders, jamais sinon.
 assert.strictEqual(intel.reopenIn('E25S4'), 0);
 Memory.rooms.E25S4.intel.hostile = Game.time - 500;
+assert.ok(!intel.unseen('E25S4'));
+assert.strictEqual(intel.reopenIn('E25S4'), Infinity);
+Memory.rooms.E25S4.intel.invader = true;
 assert.strictEqual(intel.reopenIn('E25S4'), 1001);
+Memory.rooms.E25S4.intel.invader = false;
 assert.strictEqual(intel.reopenIn('E25S2'), Infinity);
+// Joueurs : délai fini, salle fermée jusqu'à ce qu'on la revoie (éclaireur) ; revue vide, elle rouvre.
+Memory.rooms.E25S4.intel.hostile = Game.time - 1600;
+assert.ok(intel.unseen('E25S4') && !intel.safe('E25S4'));
+Memory.rooms.E25S4.intel.time = Game.time;
+assert.ok(!intel.unseen('E25S4') && intel.safe('E25S4'));
+Memory.rooms.E25S4.intel.time = 1;
+Memory.rooms.E25S4.intel.hostile = Game.time - 500;
 // Invaders du 2026-11-23 (300 de soin) : trois tueurs, un seul à moins de son spawn et de son trajet de leur mort.
 // Invaders qu'aucun groupe de tueurs n'abat (900 de soin) : pas de tueur, sauf à ce moment-là, pour qu'il soit là
 // à la réouverture.
