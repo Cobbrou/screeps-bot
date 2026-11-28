@@ -12,6 +12,8 @@ const boost = require('./boost');
 const { attempt } = require('./errors');
 
 const MAX_MINER_WORK = 5;
+// Avance du remplacement d'un mineur : le spawn le plus long (50 parties), le temps qu'un spawn occupé se libère.
+const MINER_SPAWN_WAIT = 150; // MAX_CREEP_SIZE × CREEP_SPAWN_TIME
 // Plus petit upgrader créé : au-dessous, il occupe un poste et du temps de spawn pour presque rien.
 const MIN_UPGRADER_WORK = 4;
 // Sans tour, un builder est créé dès qu'une structure passe sous cette part de ses points de vie (comme l'urgence du builder).
@@ -281,15 +283,8 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
     : fortifying(room, damaged) ? (defense.exposed(room) ? FORTIFY_BUILDERS_WAR : FORTIFY_BUILDERS)
       : (damaged || room.memory.swapBarrier || needsRepair(room) ? 1 : 0);
   return {
-    // Selon la menace que les tours ne couvrent pas (voir defense.defenders).
-    defender: defense.defenders(room),
-    // Rétrogradation proche : les upgraders passent avant l'économie (une clé déjà posée garde sa place).
-    // ponytail: tous les upgraders voulus passent en tête, pas seulement le premier ; l'urgence harvester couvre la famine.
-    ...(urgent ? { upgrader } : {}),
-    // Sources toutes liées (aucun hauler voulu) : un filler remplit spawn, extensions et tours depuis le stockage.
-    // Lien du hub et de chaque source exigés : sinon un besoin nul veut dire « pas de mineur actif » (mineur en fin de vie
-    // sur une source sans lien), et c'est le mineur qui doit passer, pas 81 ticks de spawn de filler.
-    filler: room.storage && sources.hubLink(room) && !need && list.every((s) => sources.sourceLink(s)) ? 1 : 0,
+    // Haulers puis mineurs (alternés) en tête, défense comprise : un défenseur ou un gardien (144 à 150 ticks de spawn) sur chaque
+    // spawn laissait une source sans mineur (E25S3, 2026-11-28, siège de deadlydd, extensions à 20 %).
     // Un hauler de plus tant que la capacité des haulers vivants reste sous le besoin, ou qu'un conteneur
     // de source sans lien est plein (à moitié plein, le seuil créait un hauler de trop ; trajets plus lents ou plus longs que prévu : fatigue hors route, livraisons au contrôleur),
     // dans la limite de HAUL_BACKLOG_RATIO fois le besoin. Source liée exclue : un hauler de plus coûterait plus que ce stock,
@@ -300,6 +295,15 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
           && list.some((s) => { const box = sources.container(s); return box && !sources.sourceLink(s) && box.store.getFreeCapacity(RESOURCE_ENERGY) === 0; }))
         ? 1 : 0)),
     miner: (roomCounts.miner || 0) + (list.some((s) => needsMiner(s, miners)) ? 1 : 0),
+    // Selon la menace que les tours ne couvrent pas (voir defense.defenders).
+    defender: defense.defenders(room),
+    // Rétrogradation proche : les upgraders passent juste après les défenseurs (une clé déjà posée garde sa place).
+    // ponytail: tous les upgraders voulus passent en tête, pas seulement le premier ; l'urgence harvester couvre la famine.
+    ...(urgent ? { upgrader } : {}),
+    // Sources toutes liées (aucun hauler voulu) : un filler remplit spawn, extensions et tours depuis le stockage.
+    // Lien du hub et de chaque source exigés : sinon un besoin nul veut dire « pas de mineur actif » (mineur en fin de vie
+    // sur une source sans lien), et c'est le mineur qui doit passer, pas 81 ticks de spawn de filler.
+    filler: room.storage && sources.hubLink(room) && !need && list.every((s) => sources.sourceLink(s)) ? 1 : 0,
     // Juste après l'économie de base : sans mode sans échec, la coupe ne tient que par eux face à un raid boosté.
     warden: defense.vigil(room) ? (defense.raiders(room).length ? WARDENS : WARDENS_CALM) : 0,
     // Expansion et soutien d'une salle jeune avant la récolte distante, qui ne prend alors que le temps de spawn restant.
@@ -505,7 +509,9 @@ module.exports.run = function () {
     // après la réouverture d'E25S4, tueur suivant arrivé 259 ticks après elle.
     const remoteRole = creep.memory.role === 'remoteMiner' || creep.memory.role === 'remoteHauler';
     const lead = ['hauler', 'remoteHauler', 'filler'].includes(creep.memory.role) ? 0
-      : creep.memory.role === 'keeperKiller' ? creep.memory.travel || 0 : creep.memory.travel;
+      : creep.memory.role === 'keeperKiller' ? creep.memory.travel || 0
+        // Mineur : plus le plus long spawn possible (MINER_SPAWN_WAIT), pour qu'un spawn se libère à temps.
+        : creep.memory.role === 'miner' && creep.memory.travel !== undefined ? creep.memory.travel + MINER_SPAWN_WAIT : creep.memory.travel;
     const dying = lead !== undefined && creep.ticksToLive <= lead + creep.body.length * CREEP_SPAWN_TIME;
     // Ancien builder devenu upgrader, travail de builder revenu : compté builder dès ce tick. Il ne reprend son rôle
     // qu'après le spawner (upgrader.run, même condition) : sans ça, un builder neuf au premier tick de chaque lot.
