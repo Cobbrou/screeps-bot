@@ -267,7 +267,9 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
   // Rétrogradation proche : au moins un upgrader, même pendant les chantiers.
   // Pendant les chantiers, l'effectif voulu avant eux (room.memory.upgraders) est maintenu : les upgraders
   // en fin de vie sont remplacés, seule l'augmentation attend la fin des chantiers.
-  const moreUp = !upgraders.paused(room) && up < upgraders.spots(room)
+  // Vigilance (defense.vigil, mode sans échec indisponible) : un seul upgrader, l'énergie reste à la défense.
+  const maxUp = defense.vigil(room) ? 1 : upgraders.spots(room);
+  const moreUp = !upgraders.paused(room) && up < maxUp
     && ((urgent && !up) || (building ? up < (room.memory.upgraders || 0) : funded));
   const upgrader = up + (moreUp ? 1 : 0);
   if (!building) room.memory.upgraders = upgrader;
