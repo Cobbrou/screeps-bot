@@ -483,6 +483,7 @@ function engageable(room, h) {
 // des murs (engageable ; au moins 1, au plus MAX_DEFENDERS). Hostiles tous dehors, loin des remparts : aucun. Ils
 // cassent les murs à portée des tours, qui les achèvent en approchant ; envoyés au-devant d'eux, hors de portée utile
 // des tours, les défenseurs mouraient un à un (3 morts pour une mise à mort le 9 novembre).
+// Hostiles tous dehors : au plus un défenseur par rempart d'où tirer sur l'un d'eux.
 // Aucun en mode sans échec : les hostiles ne peuvent rien contre la salle.
 // Aucun non plus si un défenseur et les tours ne dépassent le soin d'aucun hostile : arrivés un à un, ils meurent
 // sans rien tuer et vident la salle de son énergie. Les tours attendent que les hostiles approchent, le mode sans
@@ -502,7 +503,13 @@ function defenders(room) {
   const perDefender = Math.max(1, Math.min(Math.floor(room.energyCapacityAvailable / unit), MAX_CREEP_SIZE / 2));
   const hopeless = reachable.every((h) => salvo(towers, h) + perDefender * RANGED_ATTACK_POWER <= hostileHeal(h, hostiles));
   if (hopeless) return 0;
-  return Math.min(MAX_DEFENDERS, Math.max(1, Math.ceil(parts / perDefender)));
+  // Hostiles tous dehors : pas plus de défenseurs que de remparts d'où tirer. Le 2026-11-28, un seul rempart à portée
+  // de deadlydd à l'ouest d'E25S3 : le second défenseur est allé attendre sur un rempart du nord, à 20 cases.
+  const spots = reachable.some((h) => inBase(room, h.pos)) ? MAX_DEFENDERS
+    : new Set(reachable.flatMap((h) => h.pos.findInRange(FIND_MY_STRUCTURES, DEFENDER_RANGE, {
+      filter: (s) => s.structureType === STRUCTURE_RAMPART && standable(s),
+    }).map((s) => s.id))).size;
+  return Math.min(MAX_DEFENDERS, spots, Math.max(1, Math.ceil(parts / perDefender)));
 }
 
 // Rempart le plus bas posé sur une structure vitale (VITAL) ou sur la coupe (plan.cut) sous VITAL_RAMPART_FLOOR,
