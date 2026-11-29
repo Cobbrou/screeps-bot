@@ -29,6 +29,10 @@ const REPAIR_RATIO = 0.8;
 const MAX_DEFENDERS = 4;
 // Un claimer hostile à cette portée du contrôleur déclenche le mode sans échec : marge pour l'activer avant qu'il frappe.
 const CLAIMER_ALERT_RANGE = 5;
+// Hostile que tours et défenseurs tuent en ce nombre de ticks au plus : ne déclenche pas le mode sans échec, gardé pour
+// un vrai danger. Au-delà, 2 démanteleurs boostés (7 200 PV/tick, 2026-11-27) percent un rempart vital au plancher
+// (VITAL_RAMPART_FLOOR) en ~7 ticks.
+const SAFE_MODE_GRACE = 5;
 // Ticks entre deux recherches de la structure à réparer : parcourir toute la salle (murs compris) coûte cher.
 const REPAIR_SCAN_INTERVAL = 10;
 // Rempart à ce nombre de PV ou moins : réparé avant tout le reste, sinon le decay le détruit (un rempart neuf
@@ -564,6 +568,13 @@ function breached(cells, hostiles) {
   return hostiles.some((h) => h.owner.username !== INVADER && (!cells || cells.has(h.pos.x * 50 + h.pos.y)));
 }
 
+// Vrai si tours et défenseurs tuent `h` en SAFE_MODE_GRACE ticks au plus (et avant que les tours se vident, killable).
+function quickKill(h, hostiles, towers) {
+  const extra = defenderDamage(h);
+  const net = (salvo(towers, h) + extra) * toughFactor(h) - hostileHeal(h, hostiles);
+  return net * SAFE_MODE_GRACE >= h.hits && killable(h, hostiles, towers, extra);
+}
+
 // Mode sans échec en dernier recours : un spawn, une tour, le stockage ou le terminal est tombé sous la moitié
 // de ses points de vie (le rempart qui le couvrait est tombé),
 // ou un claimer hostile approche du contrôleur. Activé avant son premier attackController : un contrôleur
@@ -574,11 +585,17 @@ function breached(cells, hostiles) {
 // 6 démanteleurs à 25 WORK (7 500 PV/tick, E24S3 le 2026-11-26) abattent spawn, tour ou terminal en un tick une fois
 // leur rempart tombé, sans jamais passer sous la moitié.
 // Un seul mode sans échec à la fois sur le compte : pendant ce temps, les autres salles n'ont plus le leur.
+// Gardé tant que la salle n'est pas vraiment en danger (2026-11-29) : coupe percée et structure vitale entamée ne comptent
+// que si un hostile survit plus de SAFE_MODE_GRACE ticks aux tours et défenseurs (quickKill). Un claimer le déclenche
+// toujours : son attackController peut rendre le mode sans échec indisponible.
 function lastResort(room, hostiles) {
   const c = room.controller;
   if (c.safeMode || c.safeModeCooldown || !c.safeModeAvailable) return;
   const claimer = hostiles.some((h) => h.getActiveBodyparts(CLAIM) && h.pos.inRangeTo(c, CLAIMER_ALERT_RANGE));
-  if (claimer || breached(insideCells(room), hostiles) || room.find(FIND_MY_STRUCTURES, {
+  const towers = loadedTowers(room);
+  const deadly = hostiles.filter((h) => !quickKill(h, hostiles, towers));
+  if (!claimer && !deadly.length) return;
+  if (claimer || breached(insideCells(room), deadly) || room.find(FIND_MY_STRUCTURES, {
     filter: (s) => VITAL.includes(s.structureType) && s.hits < s.hitsMax / 2,
   }).length) c.activateSafeMode();
 }
