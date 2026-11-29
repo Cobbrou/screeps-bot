@@ -27,22 +27,29 @@ function bestSpot(creep, enemy, hostiles) {
   return best;
 }
 
-// Défenseur à distance : tire depuis un poste à portée de l'ennemi, rempart ou case derrière la coupe (le tir passe
-// par-dessus les murs). Ennemi entré dans les murs (defense.inBase) sans poste libre : il s'en approche à portée 3, sous
-// le feu des tours. Ennemi dehors sans poste libre : il ne sort jamais, il attend.
+// Défenseur à distance : attend qu'un hostile soit collé à la coupe ou dans les murs (defense.atWall), au plus près
+// des tours et sans recul possible, puis tire sur lui depuis un poste à portée, rempart ou case derrière la coupe (le tir
+// passe par-dessus les murs). Avant, il attend derrière la coupe hors de portée de leur tir (defense.post), sans tirer.
+// Ennemi entré dans les murs (defense.inBase) sans poste libre : il s'en approche à portée 3, sous le feu des tours.
+// Ennemi dehors sans poste libre : il ne sort jamais, il attend.
 // Vise la cible des tours si elle est à portée (tir concentré), sinon l'hostile à portée le plus proche.
 // Reste près du spawn sans hostile.
 module.exports.run = function (creep) {
   const hostiles = defense.threats(creep.room);
-  const enemy = creep.pos.findClosestByRange(hostiles);
+  const ready = hostiles.filter((h) => defense.atWall(creep.room, h.pos));
+  const enemy = creep.pos.findClosestByRange(ready);
   if (!enemy) {
-    const post = creep.pos.findClosestByRange(FIND_MY_SPAWNS) || creep.room.controller;
-    if (post && !creep.pos.inRangeTo(post, 3)) move.to(creep, post);
+    const front = defense.post(creep.room, hostiles);
+    const post = front || creep.pos.findClosestByRange(FIND_MY_SPAWNS) || creep.room.controller;
+    const range = front ? 1 : 3;
+    if (post && !creep.pos.inRangeTo(post, range)) move.to(creep, post, { range });
     return;
   }
-  // Poste sur la cible des tours d'abord, sinon sur le plus proche des hostiles qui en offre un.
-  const focus = defense.target(creep.room);
-  const order = [...hostiles].sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b));
+  // Poste sur la cible des tours d'abord (si elle est collée à la coupe), sinon sur le plus proche des hostiles
+  // collés à la coupe qui en offre un.
+  const target = defense.target(creep.room);
+  const focus = target && ready.some((h) => h.id === target.id) ? target : null;
+  const order = [...ready].sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b));
   let spot;
   for (const h of focus ? [focus, ...order] : order) {
     spot = bestSpot(creep, h, hostiles);

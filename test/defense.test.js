@@ -128,4 +128,9 @@ assert.strictEqual(spots.length, 14);
 assert.ok(spots.includes(10 * 50 + 25) && !spots.includes(11 * 50 + 24) && !spots.includes(10 * 50 + 24));
 assert.strictEqual(defense.firingSpots(siege, { pos: { x: 5, y: 25 } }).length, 0);
 
+// Défenseurs : feu seulement sur un hostile collé à la coupe (x = 9) ou dedans, pas à 2 cases (x = 8).
+assert.ok(defense.atWall(siege, { x: 9, y: 25 }));
+assert.ok(defense.atWall(siege, { x: 20, y: 25 }));
+assert.ok(!defense.atWall(siege, { x: 8, y: 25 }));
+
 console.log('defense : ok');

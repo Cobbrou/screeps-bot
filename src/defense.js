@@ -429,6 +429,13 @@ function inBase(room, pos) {
   return !cells || cells.has(pos.x * 50 + pos.y);
 }
 
+// Vrai si `pos` est dans les murs (inBase) ou au contact d'une case de la coupe (plan.cut) : un hostile y casse la coupe,
+// au plus près des tours. Les défenseurs attendent qu'il y soit pour se montrer et tirer (2026-11-29, choix de l'utilisateur).
+function atWall(room, pos) {
+  if (inBase(room, pos)) return true;
+  return room.memory.plan.cut.some((k) => Math.abs(Math.floor(k / 50) - pos.x) <= 1 && Math.abs(k % 50 - pos.y) <= 1);
+}
+
 // Vrai si `pos` est hors des murs (ni intérieur ni coupe) alors qu'un hostile dangereux est dans la salle :
 // builders et réparations n'y vont pas. Le 2026-11-28, un builder d'E25S3 est sorti réparer une route de la poche ouest
 // sous le tir de deadlydd et y est mort.
@@ -665,6 +672,7 @@ module.exports.damagedStructure = damagedStructure;
 module.exports.repairTarget = repairTarget;
 module.exports.secure = secure;
 module.exports.inBase = inBase;
+module.exports.atWall = atWall;
 module.exports.insideCells = insideCells;
 module.exports.post = post;
 module.exports.unsafe = unsafe;
