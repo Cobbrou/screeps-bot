@@ -70,6 +70,8 @@ const repairCache = {};
 const targetCache = {};
 // Cases de poste des gardiens par salle ({ cut, cells }), comme insideCache.
 const postCache = {};
+// Cases bloquées et remparts par salle ({ time, blocked, ramparts }), recalculés à chaque tick (voir layout).
+const layoutCache = {};
 // Distance minimale (en cases) entre un poste de gardien et toute case hors des murs : hors de portée de RANGED_ATTACK (3)
 // d'un tireur collé à la coupe, une case de marge pour le placement à portée 1 du poste.
 const POST_MARGIN = 5;
@@ -467,31 +469,54 @@ function intruders(room) {
   return threats(room).filter((h) => inBase(room, h.pos));
 }
 
-// Rempart où un créep peut se tenir (aucune structure bloquante dessous) : un défenseur dessus ne prend aucun coup
-// tant que le rempart tient.
-function standable(rampart) {
-  return rampart.pos.lookFor(LOOK_STRUCTURES).every((s) => !OBSTACLE_OBJECT_TYPES.includes(s.structureType));
+// Cases bloquées (structure obstacle) et remparts à nous de la salle (x * 50 + y), recalculés à chaque tick.
+function layout(room) {
+  const cached = layoutCache[room.name];
+  if (cached && cached.time === Game.time) return cached;
+  const blocked = new Set();
+  const ramparts = new Set();
+  for (const s of room.find(FIND_STRUCTURES)) {
+    const k = s.pos.x * 50 + s.pos.y;
+    if (OBSTACLE_OBJECT_TYPES.includes(s.structureType)) blocked.add(k);
+    else if (s.structureType === STRUCTURE_RAMPART && s.my) ramparts.add(k);
+  }
+  layoutCache[room.name] = { time: Game.time, blocked, ramparts };
+  return layoutCache[room.name];
 }
 
-// Vrai si un défenseur peut tirer sur `h` sans sortir des murs : hostile à l'intérieur, ou à portée d'un rempart
-// où se tenir.
+// Postes de tir sur `h` (RoomPosition) : remparts où se tenir et cases intérieures (insideCells) libres de structure
+// bloquante, à portée DEFENDER_RANGE. Le tir passe par-dessus les murs : posté juste derrière la coupe, un défenseur
+// atteint les démanteleurs qui la cassent. Le 2026-11-29, 4 démanteleurs et 4 soigneurs de deadlydd se massaient face
+// à la coupe ouest d'E25S3, qui n'avait qu'un rempart (16,14) : un seul défenseur, jugé sans espoir, et le mode sans
+// échec à la brèche pour seule réponse.
+function firingSpots(room, h) {
+  const inside = insideCells(room);
+  const { blocked, ramparts } = layout(room);
+  const spots = [];
+  for (let x = Math.max(1, h.pos.x - DEFENDER_RANGE); x <= Math.min(48, h.pos.x + DEFENDER_RANGE); x++) {
+    for (let y = Math.max(1, h.pos.y - DEFENDER_RANGE); y <= Math.min(48, h.pos.y + DEFENDER_RANGE); y++) {
+      const k = x * 50 + y;
+      if (!blocked.has(k) && (ramparts.has(k) || (inside && inside.has(k)))) spots.push(new RoomPosition(x, y, room.name));
+    }
+  }
+  return spots;
+}
+
+// Vrai si un défenseur peut tirer sur `h` sans sortir des murs : hostile à l'intérieur, ou poste de tir à portée.
 function engageable(room, h) {
-  if (inBase(room, h.pos)) return true;
-  return h.pos.findInRange(FIND_MY_STRUCTURES, DEFENDER_RANGE, {
-    filter: (s) => s.structureType === STRUCTURE_RAMPART && standable(s),
-  }).length > 0;
+  return inBase(room, h.pos) || firingSpots(room, h).length > 0;
 }
 
 // Défenseurs voulus : aucun si les tours peuvent tuer chaque hostile (killable), sinon assez de RANGED_ATTACK
 // pour égaler les parties ATTACK, RANGED_ATTACK et HEAL des hostiles que les défenseurs peuvent atteindre sans sortir
-// des murs (engageable ; au moins 1, au plus MAX_DEFENDERS). Hostiles tous dehors, loin des remparts : aucun. Ils
-// cassent les murs à portée des tours, qui les achèvent en approchant ; envoyés au-devant d'eux, hors de portée utile
-// des tours, les défenseurs mouraient un à un (3 morts pour une mise à mort le 9 novembre).
-// Hostiles tous dehors : au plus un défenseur par rempart d'où tirer sur l'un d'eux.
+// des murs (engageable ; au moins 1, au plus MAX_DEFENDERS). Hostiles tous hors de portée d'un poste de tir : aucun.
+// Ils cassent les murs à portée des tours, qui les achèvent en approchant ; envoyés au-devant d'eux, hors de portée
+// utile des tours, les défenseurs mouraient un à un (3 morts pour une mise à mort le 9 novembre).
+// Hostiles tous dehors : au plus un défenseur par poste de tir (firingSpots).
 // Aucun en mode sans échec : les hostiles ne peuvent rien contre la salle.
-// Aucun non plus si un défenseur et les tours ne dépassent le soin d'aucun hostile : arrivés un à un, ils meurent
-// sans rien tuer et vident la salle de son énergie. Les tours attendent que les hostiles approchent, le mode sans
-// échec reste le dernier recours.
+// Aucun non plus si tous ces défenseurs et les tours ne dépassent le soin d'aucun hostile : ils vident la salle
+// de son énergie sans rien tuer. Les tours attendent que les hostiles approchent, le mode sans échec reste le dernier
+// recours.
 function defenders(room) {
   if (room.controller.safeMode) return 0;
   const hostiles = threats(room);
@@ -505,15 +530,14 @@ function defenders(room) {
   // RANGED_ATTACK d'un défenseur à la capacité de la salle (corps [RANGED_ATTACK, MOVE] répété, voir spawner).
   const unit = BODYPART_COST[RANGED_ATTACK] + BODYPART_COST[MOVE];
   const perDefender = Math.max(1, Math.min(Math.floor(room.energyCapacityAvailable / unit), MAX_CREEP_SIZE / 2));
-  const hopeless = reachable.every((h) => salvo(towers, h) + perDefender * RANGED_ATTACK_POWER <= hostileHeal(h, hostiles));
-  if (hopeless) return 0;
-  // Hostiles tous dehors : pas plus de défenseurs que de remparts d'où tirer. Le 2026-11-28, un seul rempart à portée
-  // de deadlydd à l'ouest d'E25S3 : le second défenseur est allé attendre sur un rempart du nord, à 20 cases.
+  // Hostiles tous dehors : pas plus de défenseurs que de postes de tir (firingSpots).
   const spots = reachable.some((h) => inBase(room, h.pos)) ? MAX_DEFENDERS
-    : new Set(reachable.flatMap((h) => h.pos.findInRange(FIND_MY_STRUCTURES, DEFENDER_RANGE, {
-      filter: (s) => s.structureType === STRUCTURE_RAMPART && standable(s),
-    }).map((s) => s.id))).size;
-  return Math.min(MAX_DEFENDERS, spots, Math.max(1, Math.ceil(parts / perDefender)));
+    : new Set(reachable.flatMap((h) => firingSpots(room, h).map((p) => p.x * 50 + p.y))).size;
+  const count = Math.min(MAX_DEFENDERS, spots, Math.max(1, Math.ceil(parts / perDefender)));
+  // Espoir jugé sur tous les défenseurs voulus : postés derrière les murs, ils tiennent le temps d'arriver tous.
+  const hopeless = reachable.every((h) => salvo(towers, h) + count * perDefender * RANGED_ATTACK_POWER
+    <= hostileHeal(h, hostiles));
+  return hopeless ? 0 : count;
 }
 
 // Rempart le plus bas posé sur une structure vitale (VITAL) ou sur la coupe (plan.cut) sous VITAL_RAMPART_FLOOR,
@@ -637,4 +661,4 @@ module.exports.insideCells = insideCells;
 module.exports.post = post;
 module.exports.unsafe = unsafe;
 module.exports.VITAL_RAMPART_FLOOR = VITAL_RAMPART_FLOOR;
-module.exports.standable = standable;
+module.exports.firingSpots = firingSpots;

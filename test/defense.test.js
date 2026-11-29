@@ -111,4 +111,21 @@ assert.ok(!defense.unsafe(besieged, { x: 10, y: 25 }));
 assert.ok(!defense.unsafe(besieged, { x: 20, y: 25 }));
 assert.ok(!defense.unsafe(Object.assign({}, besieged, { find: (type) => (type === FIND_HOSTILE_CREEPS ? [] : fort.find()) }), { x: 5, y: 25 }));
 
+// Postes de tir : même coupe en x = 10, rempart en (10, 25), extension en (11, 24). Démanteleur collé à la coupe en
+// (9, 25) : cases intérieures x 11-12 à portée 3 (14, moins l'extension) et le rempart, soit 14. En x = 5 : aucun.
+Object.assign(global, { Game: { time: 1 }, FIND_STRUCTURES: 107, OBSTACLE_OBJECT_TYPES: ['extension'] });
+const siege = {
+  name: 'W2N2',
+  memory: fort.memory,
+  getTerrain: fort.getTerrain,
+  find: (type) => (type === FIND_STRUCTURES ? [
+    { structureType: STRUCTURE_RAMPART, my: true, pos: { x: 10, y: 25 } },
+    { structureType: 'extension', pos: { x: 11, y: 24 } },
+  ] : fort.find()),
+};
+const spots = defense.firingSpots(siege, { pos: { x: 9, y: 25 } }).map((p) => p.x * 50 + p.y);
+assert.strictEqual(spots.length, 14);
+assert.ok(spots.includes(10 * 50 + 25) && !spots.includes(11 * 50 + 24) && !spots.includes(10 * 50 + 24));
+assert.strictEqual(defense.firingSpots(siege, { pos: { x: 5, y: 25 } }).length, 0);
+
 console.log('defense : ok');

@@ -4,22 +4,34 @@ const defense = require('../defense');
 // Portée de RANGED_ATTACK.
 const RANGE = 3;
 
-// Rempart libre (ou occupé par ce créep) à portée de `enemy`, le plus proche ; sinon le rempart le plus proche
-// de `enemy`, même occupé ; ou null.
-function rampartNear(creep, enemy) {
-  const ramparts = creep.room.find(FIND_MY_STRUCTURES, {
-    filter: (s) => s.structureType === STRUCTURE_RAMPART && defense.standable(s),
-  });
-  const free = ramparts.filter((s) => s.pos.inRangeTo(enemy, RANGE)
-    && (s.pos.isEqualTo(creep.pos) || !s.pos.lookFor(LOOK_CREEPS).length));
-  return enemy.pos.findClosestByRange(free) || enemy.pos.findClosestByRange(ramparts);
+// Poste de tir libre (ou déjà tenu par ce créep) sur `enemy` (defense.firingSpots), ou undefined.
+// Rempart d'abord (il encaisse à la place du défenseur), puis la case la moins exposée aux RANGED_ATTACK hostiles,
+// puis la plus proche du défenseur.
+function bestSpot(creep, enemy, hostiles) {
+  const score = (pos) => {
+    const covered = pos.lookFor(LOOK_STRUCTURES).some((s) => s.structureType === STRUCTURE_RAMPART);
+    const exposure = covered ? 0 : hostiles.reduce((sum, h) => sum
+      + (h.pos.inRangeTo(pos, RANGE) ? h.getActiveBodyparts(RANGED_ATTACK) : 0), 0);
+    return (covered ? 0 : 1e6) + exposure * 1e3 + creep.pos.getRangeTo(pos);
+  };
+  let best;
+  let bestScore = Infinity;
+  for (const pos of defense.firingSpots(creep.room, enemy)) {
+    if (!pos.isEqualTo(creep.pos) && pos.lookFor(LOOK_CREEPS).length) continue;
+    const s = score(pos);
+    if (s < bestScore) {
+      best = pos;
+      bestScore = s;
+    }
+  }
+  return best;
 }
 
-// Défenseur à distance : se poste sur un rempart libre à portée de l'ennemi et tire depuis là.
-// Aucun libre : s'il est entré dans les murs (defense.inBase), le défenseur s'en approche à portée 3, sous le feu
-// des tours ; s'il est dehors, il ne sort jamais : il attend sur le rempart le plus proche de l'ennemi, ou à côté
-// s'il est pris, prêt à le relever. Le rempart libre le plus proche pouvait être à 20 cases (nord d'E25S3, 2026-11-28).
-// Vise la cible des tours si elle est à portée (tir concentré), sinon l'hostile le plus proche. Reste près du spawn sinon.
+// Défenseur à distance : tire depuis un poste à portée de l'ennemi, rempart ou case derrière la coupe (le tir passe
+// par-dessus les murs). Ennemi entré dans les murs (defense.inBase) sans poste libre : il s'en approche à portée 3, sous
+// le feu des tours. Ennemi dehors sans poste libre : il ne sort jamais, il attend.
+// Vise la cible des tours si elle est à portée (tir concentré), sinon l'hostile à portée le plus proche.
+// Reste près du spawn sans hostile.
 module.exports.run = function (creep) {
   const hostiles = defense.threats(creep.room);
   const enemy = creep.pos.findClosestByRange(hostiles);
@@ -28,17 +40,19 @@ module.exports.run = function (creep) {
     if (post && !creep.pos.inRangeTo(post, 3)) move.to(creep, post);
     return;
   }
-  const rampart = rampartNear(creep, enemy);
-  const taken = rampart && !rampart.pos.isEqualTo(creep.pos) && rampart.pos.lookFor(LOOK_CREEPS).length > 0;
-  if (rampart && !taken && rampart.pos.inRangeTo(enemy, RANGE)) {
-    if (!creep.pos.isEqualTo(rampart.pos)) move.to(creep, rampart);
-  } else if (defense.inBase(creep.room, enemy.pos)) {
-    if (!creep.pos.inRangeTo(enemy, RANGE)) move.to(creep, enemy, { range: RANGE });
-  } else if (rampart && !creep.pos.inRangeTo(rampart, taken ? 1 : 0)) {
-    move.to(creep, rampart, { range: taken ? 1 : 0 });
-  }
+  // Poste sur la cible des tours d'abord, sinon sur le plus proche des hostiles qui en offre un.
   const focus = defense.target(creep.room);
-  const shot = focus && creep.pos.inRangeTo(focus, RANGE) ? focus
-    : creep.pos.inRangeTo(enemy, RANGE) && enemy;
+  const order = [...hostiles].sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b));
+  let spot;
+  for (const h of focus ? [focus, ...order] : order) {
+    spot = bestSpot(creep, h, hostiles);
+    if (spot) break;
+  }
+  if (spot) {
+    if (!creep.pos.isEqualTo(spot)) move.to(creep, spot);
+  } else if (defense.inBase(creep.room, enemy.pos) && !creep.pos.inRangeTo(enemy, RANGE)) {
+    move.to(creep, enemy, { range: RANGE });
+  }
+  const shot = focus && creep.pos.inRangeTo(focus, RANGE) ? focus : order.find((h) => creep.pos.inRangeTo(h, RANGE));
   if (shot) creep.rangedAttack(shot);
 };
