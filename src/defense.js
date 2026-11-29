@@ -484,6 +484,11 @@ function layout(room) {
   return layoutCache[room.name];
 }
 
+// Vrai si une structure bloquante occupe `pos`.
+function blocked(room, pos) {
+  return layout(room).blocked.has(pos.x * 50 + pos.y);
+}
+
 // Postes de tir sur `h` (RoomPosition) : remparts où se tenir et cases intérieures (insideCells) libres de structure
 // bloquante, à portée DEFENDER_RANGE. Le tir passe par-dessus les murs : posté juste derrière la coupe, un défenseur
 // atteint les démanteleurs qui la cassent. Le 2026-11-29, 4 démanteleurs et 4 soigneurs de deadlydd se massaient face
@@ -509,7 +514,8 @@ function engageable(room, h) {
 
 // Défenseurs voulus : aucun si les tours peuvent tuer chaque hostile (killable), sinon assez de RANGED_ATTACK
 // pour égaler les parties ATTACK, RANGED_ATTACK et HEAL des hostiles que les défenseurs peuvent atteindre sans sortir
-// des murs (engageable ; au moins 1, au plus MAX_DEFENDERS). Hostiles tous hors de portée d'un poste de tir : aucun.
+// des murs (engageable ; au moins 1, au plus MAX_DEFENDERS), ou de tout le groupe s'il compte un démanteleur de joueur.
+// Hostiles tous hors de portée d'un poste de tir, sans démanteleur : aucun (campeurs du 2026-11-28).
 // Ils cassent les murs à portée des tours, qui les achèvent en approchant ; envoyés au-devant d'eux, hors de portée
 // utile des tours, les défenseurs mouraient un à un (3 morts pour une mise à mort le 9 novembre).
 // Hostiles tous dehors : au plus un défenseur par poste de tir (firingSpots).
@@ -523,7 +529,11 @@ function defenders(room) {
   if (!hostiles.length) return 0;
   const towers = loadedTowers(room);
   if (towers.length && hostiles.every((h) => killable(h, hostiles, towers, 0))) return 0;
-  const reachable = hostiles.filter((h) => engageable(room, h));
+  // Raid avec démanteleurs : tout le groupe compte, même hors de portée. Ils doivent venir au contact de la coupe,
+  // à portée des postes de tir, et les défenseurs (150 ticks de spawn) doivent y être avant la brèche (un mur
+  // de 1 M tombe en ~170 ticks sous 5 démanteleurs à 25 WORK, deadlydd le 2026-11-29).
+  const raid = hostiles.some((h) => h.owner.username !== INVADER && h.getActiveBodyparts(WORK));
+  const reachable = raid ? hostiles : hostiles.filter((h) => engageable(room, h));
   if (!reachable.length) return 0;
   const parts = reachable.reduce((sum, h) => sum + h.getActiveBodyparts(ATTACK)
     + h.getActiveBodyparts(RANGED_ATTACK) + h.getActiveBodyparts(HEAL), 0);
@@ -531,7 +541,7 @@ function defenders(room) {
   const unit = BODYPART_COST[RANGED_ATTACK] + BODYPART_COST[MOVE];
   const perDefender = Math.max(1, Math.min(Math.floor(room.energyCapacityAvailable / unit), MAX_CREEP_SIZE / 2));
   // Hostiles tous dehors : pas plus de défenseurs que de postes de tir (firingSpots).
-  const spots = reachable.some((h) => inBase(room, h.pos)) ? MAX_DEFENDERS
+  const spots = raid || reachable.some((h) => inBase(room, h.pos)) ? MAX_DEFENDERS
     : new Set(reachable.flatMap((h) => firingSpots(room, h).map((p) => p.x * 50 + p.y))).size;
   const count = Math.min(MAX_DEFENDERS, spots, Math.max(1, Math.ceil(parts / perDefender)));
   // Espoir jugé sur tous les défenseurs voulus : postés derrière les murs, ils tiennent le temps d'arriver tous.
@@ -662,3 +672,4 @@ module.exports.post = post;
 module.exports.unsafe = unsafe;
 module.exports.VITAL_RAMPART_FLOOR = VITAL_RAMPART_FLOOR;
 module.exports.firingSpots = firingSpots;
+module.exports.blocked = blocked;

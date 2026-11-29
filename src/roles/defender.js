@@ -50,8 +50,16 @@ module.exports.run = function (creep) {
   }
   if (spot) {
     if (!creep.pos.isEqualTo(spot)) move.to(creep, spot);
-  } else if (defense.inBase(creep.room, enemy.pos) && !creep.pos.inRangeTo(enemy, RANGE)) {
-    move.to(creep, enemy, { range: RANGE });
+  } else if (defense.inBase(creep.room, enemy.pos)) {
+    if (!creep.pos.inRangeTo(enemy, RANGE)) move.to(creep, enemy, { range: RANGE });
+  } else {
+    // Ennemi dehors, hors de portée de tout poste : attente sur le rempart le plus proche de lui, ou à côté s'il est
+    // pris, prêt à tirer dès qu'il vient casser la coupe (2026-11-29 : resté au spawn, à 10 cases de la coupe ouest).
+    const rampart = enemy.pos.findClosestByRange(FIND_MY_STRUCTURES, {
+      filter: (s) => s.structureType === STRUCTURE_RAMPART && !defense.blocked(creep.room, s.pos),
+    });
+    const taken = rampart && !rampart.pos.isEqualTo(creep.pos) && rampart.pos.lookFor(LOOK_CREEPS).length > 0;
+    if (rampart && !creep.pos.inRangeTo(rampart, taken ? 1 : 0)) move.to(creep, rampart, { range: taken ? 1 : 0 });
   }
   const shot = focus && creep.pos.inRangeTo(focus, RANGE) ? focus : order.find((h) => creep.pos.inRangeTo(h, RANGE));
   if (shot) creep.rangedAttack(shot);
