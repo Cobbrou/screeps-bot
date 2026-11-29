@@ -78,6 +78,9 @@ assert.ok(boost.purchase(room({}, {}, { storageLow: true })));
 assert.strictEqual(boost.purchase(room(undefined, {})), undefined);
 Game.market.credits = 1e6;
 assert.strictEqual(boost.purchase(room({}, {})), undefined);
+// Amélioration sous sa réserve de 20 M : aucun achat, même à 15 M.
+Game.market.credits = 15e6;
+assert.strictEqual(boost.purchase(room({}, {})), undefined);
 Game.market.credits = 55e6;
 // Prix trop haut : aucun ordre retenu.
 orders.forEach((o) => { o.price *= 3; });

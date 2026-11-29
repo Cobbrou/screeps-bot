@@ -19,9 +19,12 @@ const defense = require('./defense');
 // ponytail: plafond fixe de l'amélioration, à revoir si les prix bougent ou si les crédits fondent.
 // Crédits gardés en caisse (reserve du mode) : aucun achat ni lab en dessous.
 const CREDIT_RESERVE = 5000000;
+// Réserve de l'amélioration, un luxe : le 2026-11-29, ~6,8 M partis en GH (3 658 l'unité, ~146 crédits par point de
+// contrôleur, plus que l'énergie à ~120). Elle n'achète plus qu'au-dessus de 20 M, la caisse d'avant les raids.
+const UPGRADE_RESERVE = 20000000;
 const MODES = {
   upgrade: {
-    part: WORK, action: 'upgradeController', parts: 30, maxPrice: 250, reserve: CREDIT_RESERVE,
+    part: WORK, action: 'upgradeController', parts: 30, maxPrice: 250, reserve: UPGRADE_RESERVE,
     compounds: [RESOURCE_GHODIUM_HYDRIDE, RESOURCE_GHODIUM_ACID, RESOURCE_CATALYZED_GHODIUM_ACID],
   },
   ranged: {
