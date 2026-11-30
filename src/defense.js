@@ -19,6 +19,10 @@ const WALL_HITS_MAX = 150000;
 const WALL_HITS_LATE = { 7: 500000, 8: 2000000 };
 // Pied de guerre (exposed) : coupe montée au plafond du RCL 8 dès le RCL 7. Contre deux démanteleurs boostés
 // (7 200 PV/tick, deadlydd le 2026-11-27), une case de 2 M tient ~280 ticks au lieu de ~70 à 500 000.
+// Gardé pour de bon dès qu'un raid de joueur est vu (room.memory.besieged) : le 2026-11-30, revenue à 500 000 après
+// la recharge, la coupe d'E25S3 laissait un mur entamé à 449 000 (au-dessus de 0,8 × la cible, donc plus réparé) quand
+// ses voisins tenaient 1,6 M ; deadlydd l'a percé en ~150 ticks avec un démanteleur T3.
+// ponytail: drapeau jamais levé ; l'effacer après une longue paix si l'entretien à 2 M coûte trop.
 const WALL_HITS_WAR = 2000000;
 // Sous cette énergie au stockage, murs et remparts attendent (sauf rempart mourant) : de quoi remplir les tours
 // plusieurs fois pendant une attaque. La sécurité passe avant l'amélioration : au-dessus, ils sont réparés.
@@ -93,7 +97,9 @@ function threats(room) {
 function repairTarget(s) {
   if (s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART) return s.hitsMax;
   const level = s.room.controller.level;
-  if (exposed(s.room)) return Math.min(s.hitsMax, Math.max(WALL_HITS_WAR, WALL_HITS_LATE[level]));
+  if (level >= VIGIL_RCL && (exposed(s.room) || s.room.memory.besieged)) {
+    return Math.min(s.hitsMax, Math.max(WALL_HITS_WAR, WALL_HITS_LATE[level]));
+  }
   return Math.min(s.hitsMax, WALL_HITS_LATE[level] || Math.min(WALL_HITS_PER_RCL * level, WALL_HITS_MAX));
 }
 
@@ -671,6 +677,8 @@ module.exports.run = function () {
       runTowers(room);
       const hostiles = threats(room);
       if (hostiles.length) lastResort(room, hostiles);
+      // Raid de joueur vu : la coupe reste visée à WALL_HITS_WAR (repairTarget).
+      if (hostiles.length && !room.memory.besieged && raiders(room).length) room.memory.besieged = Game.time;
     });
   }
 };

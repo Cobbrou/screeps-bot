@@ -70,9 +70,12 @@ assert.ok(!defense.vigil(room({ level: 6, safeModeCooldown: 30000 })));
 assert.ok(defense.exposed(room({ safeMode: 13000, safeModeCooldown: 43000 })));
 assert.ok(!defense.exposed(room({})));
 assert.ok(!defense.exposed(room({ level: 6, safeModeCooldown: 30000 })));
-const wall = (c) => ({ structureType: STRUCTURE_WALL, hitsMax: 300e6, room: room(c) });
+const wall = (c, memory = {}) => ({ structureType: STRUCTURE_WALL, hitsMax: 300e6, room: Object.assign(room(c), { memory }) });
 assert.strictEqual(defense.repairTarget(wall({})), 500000);
 assert.strictEqual(defense.repairTarget(wall({ safeModeCooldown: 30000 })), 2e6);
+// Raid de joueur déjà vu : 2 M gardés après la recharge (brèche du 2026-11-30), pas sous le RCL 7.
+assert.strictEqual(defense.repairTarget(wall({}, { besieged: 1 })), 2e6);
+assert.strictEqual(defense.repairTarget(wall({ level: 6 }, { besieged: 1 })), 150000);
 
 // Côtés protégés par la coupe : couloir y 25 (le reste en murs naturels), spawn en (25, 25), coupe en x 10 et x 40.
 // La case x 10 ne mène qu'à la sortie gauche, x 40 qu'à la droite ; sortie droite calme : x 40 n'est plus montée.
