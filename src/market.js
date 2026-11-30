@@ -25,7 +25,8 @@ function bestOrder(resource, roomName) {
   const mean = meanPrice(resource);
   if (!mean) return undefined;
   const energyPrice = meanPrice(RESOURCE_ENERGY);
-  return Game.market.getAllOrders({ type: ORDER_BUY, resourceType: resource })
+  // roomName (saison 12) : seuls les ordres reliés par les nœuds de terminal, sinon deal rend ERR_NO_PATH.
+  return Game.market.getAllOrders({ type: ORDER_BUY, resourceType: resource }, roomName)
     .filter((order) => order.amount > 0 && order.roomName)
     .map((order) => {
       const unit = Game.market.calcTransactionCost(1000, roomName, order.roomName) / 1000;

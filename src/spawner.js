@@ -192,7 +192,8 @@ function needsRepair(room) {
   if (room.find(FIND_MY_STRUCTURES, { filter: (s) => s.structureType === STRUCTURE_TOWER }).length) return false;
   return room.find(FIND_STRUCTURES, {
     filter: (s) => s.hits < s.hitsMax * REPAIR_RATIO
-      && s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART,
+      && s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART
+      && s.structureType !== STRUCTURE_TERMINAL_NODE,
   }).length > 0;
 }
 

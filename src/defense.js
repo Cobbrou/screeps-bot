@@ -138,7 +138,8 @@ function damagedStructure(room) {
   const covered = new Set(structures.filter((s) => !UNCOVERED.includes(s.structureType)).map(key));
   const idle = quiet(room);
   for (const s of structures) {
-    if (outside(s)) continue;
+    // Saison 12 : nœud de terminal neutre, irréparable (il se répare seul) ; une tour s'y bloquerait.
+    if (outside(s) || s.structureType === STRUCTURE_TERMINAL_NODE) continue;
     if (s.structureType === STRUCTURE_WALL && !cut.has(key(s))) continue;
     if (planned && s.structureType === STRUCTURE_RAMPART && !cut.has(key(s)) && !covered.has(key(s))) continue;
     const dying = s.structureType === STRUCTURE_RAMPART && s.hits <= RAMPART_DYING;

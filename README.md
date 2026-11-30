@@ -45,6 +45,7 @@ Pour un serveur privé sans token, remplacer `token` par `email` et `password`.
 | `npm run build` | Bundle `src/main.js` vers `dist/main.js`, sans envoi |
 | `npm test` | Vérifie hors du jeu l'isolation des erreurs, la détection des démanteleurs et de la coupe percée, la coupe minimale, le boost, la récolte des salles à keepers, le rôle créé en urgence et la case du lien du hub |
 | `npm run deploy` | Build puis envoi du code sur le serveur défini dans `secrets.json` |
+| `npm run deploy:season` | Build puis envoi sur le serveur de saison (`/season`), mêmes identifiants |
 | `npm run watch` | Rebuild et envoi à chaque modification de `src/` |
 
 Sans `secrets.json`, `deploy` et `watch` se contentent du build et affichent un avertissement.

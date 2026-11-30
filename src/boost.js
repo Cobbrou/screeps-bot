@@ -100,7 +100,7 @@ function purchase(room) {
   const missing = target - (current ? stock(room, current) : 0);
   if (missing < target / 3) return undefined;
   const offers = (current ? [current] : m.compounds)
-    .flatMap((c) => Game.market.getAllOrders({ type: ORDER_SELL, resourceType: c })
+    .flatMap((c) => Game.market.getAllOrders({ type: ORDER_SELL, resourceType: c }, room.name)
       .filter((o) => o.amount > 0 && o.roomName)
       .map((order) => ({ order, cost: order.price / gainPerUnit(m, c) })))
     .filter((o) => o.cost <= m.maxPrice);

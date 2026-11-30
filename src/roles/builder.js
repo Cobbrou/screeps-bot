@@ -32,7 +32,8 @@ function repair(creep, ratio) {
   if (!damaged || damaged.hits === damaged.hitsMax || defense.unsafe(creep.room, damaged.pos)) {
     const candidates = creep.room.find(FIND_STRUCTURES, {
       filter: (s) => s.hits < s.hitsMax * ratio && !defense.unsafe(creep.room, s.pos)
-        && s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART,
+        && s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART
+        && s.structureType !== STRUCTURE_TERMINAL_NODE,
     });
     damaged = candidates.length ? creep.pos.findClosestByPath(candidates) : null;
     creep.memory.repairId = damaged ? damaged.id : undefined;
