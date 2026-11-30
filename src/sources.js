@@ -1,6 +1,7 @@
 const move = require('./move');
 const stats = require('./stats');
 const intel = require('./intel');
+const defense = require('./defense');
 
 // Attente maximale (en ticks) de la régénération d'une source avant d'aller récolter ailleurs.
 const AWAY_MIN_WAIT = 100;
@@ -341,10 +342,12 @@ function stepAway(creep) {
 // La réserve est gardée en mémoire tant qu'elle suffit ; sans réserve, la salle n'est fouillée
 // qu'une fois tous les WITHDRAW_SCAN_INTERVAL ticks.
 // Comme le conteneur du contrôleur, le tas du dépôt (depotReserved) est réservé aux upgraders.
+// Tas hors des murs sous menace (defense.unsafe) ignorés : le 2026-11-30, un builder d'E25S3 est sorti par le rempart
+// 16,14 ramasser l'énergie en 15,11 et y a été tué par deadlydd.
 function collect(creep) {
   const pile = creep.pos.findClosestByRange(FIND_DROPPED_RESOURCES, {
     filter: (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= 50
-      && !depotReserved(r) && move.reachable(creep, r),
+      && !depotReserved(r) && !defense.unsafe(creep.room, r.pos) && move.reachable(creep, r),
   });
   if (pile) {
     if (creep.pickup(pile) === ERR_NOT_IN_RANGE) move.to(creep, pile);

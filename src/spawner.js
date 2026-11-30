@@ -323,7 +323,8 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
     builder,
     upgrader,
     // Un éclaireur suffit à tenir les renseignements à jour, et seulement s'il a encore une utilité.
-    scout: needsScout(room) ? 1 : 0,
+    // Aucun sous menace : le 2026-11-30, 5 éclaireurs d'E25S3 sont morts en traversant le siège de deadlydd.
+    scout: needsScout(room) && !defense.threats(room).length ? 1 : 0,
     // Récolte distante dès le RCL 2, en dernier : elle ne prend que le temps de spawn laissé libre par le reste.
     // Salle à keepers : mineurs et transporteurs n'y vont qu'avec son tueur, demandé plus haut (remoteMining.missing).
     // Transporteur avant mineur, comme dans la salle : les deux alternent source par source.
