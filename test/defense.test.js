@@ -133,11 +133,16 @@ assert.ok(defense.atWall(siege, { x: 9, y: 25 }));
 assert.ok(defense.atWall(siege, { x: 20, y: 25 }));
 assert.ok(!defense.atWall(siege, { x: 8, y: 25 }));
 
-// Défenseurs voulus seulement si un hostile est dans les murs ou un démanteleur collé à la coupe (2026-11-30).
+// Défenseurs voulus seulement si un hostile est dans les murs, un démanteleur collé à la coupe, ou un hostile à portée
+// d'un poste de tir hors de portée des tireurs hostiles (safeSpots), ici en y = 40, loin du rempart (10, 25).
 const body = (parts) => (t) => parts.filter((p) => p === t).length;
-const at = (x, parts) => ({ pos: { x, y: 25 }, getActiveBodyparts: body(parts) });
-assert.ok(!defense.striking(siege, [at(8, [RANGED_ATTACK]), at(9, [HEAL])]));
-assert.ok(!defense.striking(siege, [at(8, [WORK])]));
+const at = (x, parts, y = 40) => ({
+  pos: { x, y, inRangeTo: (p, r) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= r }, getActiveBodyparts: body(parts),
+});
+assert.ok(!defense.striking(siege, [at(6, [RANGED_ATTACK]), at(7, [HEAL])]));
+assert.ok(!defense.striking(siege, [at(9, [RANGED_ATTACK])]));
+assert.ok(defense.striking(siege, [at(7, [RANGED_ATTACK]), at(8, [HEAL])]));
+assert.strictEqual(defense.safeSpots(siege, at(8, [HEAL]), [at(7, [RANGED_ATTACK])]).length, 7);
 assert.ok(defense.striking(siege, [at(9, [WORK])]));
 assert.ok(defense.striking(siege, [at(20, [HEAL])]));
 

@@ -523,8 +523,20 @@ function engageable(room, h) {
 // Le 2026-11-30, 7 créeps de deadlydd (1 démanteleur, 2 tireurs, 4 soigneurs) allaient et venaient entre la sortie ouest
 // d'E25S3 et la coupe toutes les ~100 ticks sans démanteler : 4 défenseurs en continu (~13 énergie/tick) ne tuaient rien
 // et gardaient le stockage sous la réserve, amélioration en pause.
+// Vrai aussi si un hostile offre un poste de tir à l'abri (safeSpots) : les défenseurs le harcèlent sans risque.
 function striking(room, hostiles) {
-  return hostiles.some((h) => inBase(room, h.pos) || (h.getActiveBodyparts(WORK) > 0 && atWall(room, h.pos)));
+  return hostiles.some((h) => inBase(room, h.pos) || (h.getActiveBodyparts(WORK) > 0 && atWall(room, h.pos))
+    || safeSpots(room, h, hostiles).length > 0);
+}
+
+// Postes de tir sur `h` (firingSpots) à l'abri : rempart, ou case hors de portée de tout RANGED_ATTACK hostile.
+// Le 2026-11-30, les tireurs de deadlydd cassaient le mur (16, 11) d'E25S3 depuis x = 13, à portée 3, démanteleur et
+// soigneurs en x = 14 : depuis x = 17, les défenseurs touchent ces derniers sans être à portée des tireurs.
+function safeSpots(room, h, hostiles) {
+  const { ramparts } = layout(room);
+  const shooters = hostiles.filter((o) => o.getActiveBodyparts(RANGED_ATTACK) > 0);
+  return firingSpots(room, h).filter((p) => ramparts.has(p.x * 50 + p.y)
+    || !shooters.some((o) => o.pos.inRangeTo(p, DEFENDER_RANGE)));
 }
 
 // Défenseurs voulus : aucun si les tours peuvent tuer chaque hostile (killable), sinon assez de RANGED_ATTACK
@@ -690,4 +702,5 @@ module.exports.post = post;
 module.exports.unsafe = unsafe;
 module.exports.VITAL_RAMPART_FLOOR = VITAL_RAMPART_FLOOR;
 module.exports.firingSpots = firingSpots;
+module.exports.safeSpots = safeSpots;
 module.exports.blocked = blocked;

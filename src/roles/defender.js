@@ -6,7 +6,7 @@ const RANGE = 3;
 
 // Poste de tir libre (ou déjà tenu par ce créep) sur `enemy` (defense.firingSpots), ou undefined.
 // Rempart d'abord (il encaisse à la place du défenseur), puis la case la moins exposée aux RANGED_ATTACK hostiles,
-// puis la plus proche du défenseur.
+// puis la plus proche du défenseur. Ennemi pas encore collé à la coupe : postes à l'abri seulement (defense.safeSpots).
 function bestSpot(creep, enemy, hostiles) {
   const score = (pos) => {
     const covered = pos.lookFor(LOOK_STRUCTURES).some((s) => s.structureType === STRUCTURE_RAMPART);
@@ -16,7 +16,9 @@ function bestSpot(creep, enemy, hostiles) {
   };
   let best;
   let bestScore = Infinity;
-  for (const pos of defense.firingSpots(creep.room, enemy)) {
+  const spots = defense.atWall(creep.room, enemy.pos) ? defense.firingSpots(creep.room, enemy)
+    : defense.safeSpots(creep.room, enemy, hostiles);
+  for (const pos of spots) {
     if (!pos.isEqualTo(creep.pos) && pos.lookFor(LOOK_CREEPS).length) continue;
     const s = score(pos);
     if (s < bestScore) {
@@ -28,7 +30,8 @@ function bestSpot(creep, enemy, hostiles) {
 }
 
 // Défenseur à distance : attend qu'un hostile soit collé à la coupe ou dans les murs (defense.atWall), au plus près
-// des tours et sans recul possible, puis tire sur lui depuis un poste à portée, rempart ou case derrière la coupe (le tir
+// des tours et sans recul possible, ou à portée d'un poste hors de portée des tireurs hostiles (defense.safeSpots :
+// pression sans risque, 2026-11-30), puis tire sur lui depuis un poste à portée, rempart ou case derrière la coupe (le tir
 // passe par-dessus les murs). Avant, il attend derrière la coupe hors de portée de leur tir (defense.post), sans tirer.
 // Ennemi entré dans les murs (defense.inBase) sans poste libre : il s'en approche à portée 3, sous le feu des tours.
 // Ennemi dehors sans poste libre : il ne sort jamais, il attend.
@@ -36,7 +39,7 @@ function bestSpot(creep, enemy, hostiles) {
 // Reste près du spawn sans hostile.
 module.exports.run = function (creep) {
   const hostiles = defense.threats(creep.room);
-  const ready = hostiles.filter((h) => defense.atWall(creep.room, h.pos));
+  const ready = hostiles.filter((h) => defense.atWall(creep.room, h.pos) || defense.safeSpots(creep.room, h, hostiles).length);
   const enemy = creep.pos.findClosestByRange(ready);
   if (!enemy) {
     const front = defense.post(creep.room, hostiles);
