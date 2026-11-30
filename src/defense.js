@@ -519,12 +519,23 @@ function engageable(room, h) {
   return inBase(room, h.pos) || firingSpots(room, h).length > 0;
 }
 
+// Vrai si un hostile est dans les murs, ou si un démanteleur (WORK actif) est collé à la coupe (atWall).
+// Le 2026-11-30, 7 créeps de deadlydd (1 démanteleur, 2 tireurs, 4 soigneurs) allaient et venaient entre la sortie ouest
+// d'E25S3 et la coupe toutes les ~100 ticks sans démanteler : 4 défenseurs en continu (~13 énergie/tick) ne tuaient rien
+// et gardaient le stockage sous la réserve, amélioration en pause.
+function striking(room, hostiles) {
+  return hostiles.some((h) => inBase(room, h.pos) || (h.getActiveBodyparts(WORK) > 0 && atWall(room, h.pos)));
+}
+
 // Défenseurs voulus : aucun si les tours peuvent tuer chaque hostile (killable), sinon assez de RANGED_ATTACK
 // pour égaler les parties ATTACK, RANGED_ATTACK et HEAL des hostiles que les défenseurs peuvent atteindre sans sortir
 // des murs (engageable ; au moins 1, au plus MAX_DEFENDERS). Hostiles tous hors de portée d'un poste de tir : aucun.
 // Ils cassent les murs à portée des tours, qui les achèvent en approchant ; envoyés au-devant d'eux, hors de portée
 // utile des tours, les défenseurs mouraient un à un (3 morts pour une mise à mort le 9 novembre).
 // Hostiles tous dehors : au plus un défenseur par poste de tir (firingSpots).
+// Aucun non plus tant que personne ne frappe la coupe ni n'est dans les murs (striking) : tireurs et soigneurs qui
+// viennent au contact puis repartent ne coûtent que les tirs des tours (2026-11-30, choix de l'utilisateur). Risque
+// accepté : un défenseur met ~150 ticks à naître une fois le démanteleur à la coupe, le mode sans échec reste le recours.
 // Aucun en mode sans échec : les hostiles ne peuvent rien contre la salle.
 // Aucun non plus si tous ces défenseurs et les tours ne dépassent le soin d'aucun hostile : ils vident la salle
 // de son énergie sans rien tuer. Les tours attendent que les hostiles approchent, le mode sans échec reste le dernier
@@ -532,7 +543,7 @@ function engageable(room, h) {
 function defenders(room) {
   if (room.controller.safeMode) return 0;
   const hostiles = threats(room);
-  if (!hostiles.length) return 0;
+  if (!striking(room, hostiles)) return 0;
   const towers = loadedTowers(room);
   if (towers.length && hostiles.every((h) => killable(h, hostiles, towers, 0))) return 0;
   // Seuls comptent les hostiles à portée d'un poste de tir, même pour un raid de démanteleurs encore loin : anticiper
@@ -668,6 +679,7 @@ module.exports.INVADER = INVADER;
 module.exports.target = target;
 module.exports.towerDamage = towerDamage;
 module.exports.defenders = defenders;
+module.exports.striking = striking;
 module.exports.damagedStructure = damagedStructure;
 module.exports.repairTarget = repairTarget;
 module.exports.secure = secure;

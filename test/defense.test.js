@@ -133,4 +133,12 @@ assert.ok(defense.atWall(siege, { x: 9, y: 25 }));
 assert.ok(defense.atWall(siege, { x: 20, y: 25 }));
 assert.ok(!defense.atWall(siege, { x: 8, y: 25 }));
 
+// Défenseurs voulus seulement si un hostile est dans les murs ou un démanteleur collé à la coupe (2026-11-30).
+const body = (parts) => (t) => parts.filter((p) => p === t).length;
+const at = (x, parts) => ({ pos: { x, y: 25 }, getActiveBodyparts: body(parts) });
+assert.ok(!defense.striking(siege, [at(8, [RANGED_ATTACK]), at(9, [HEAL])]));
+assert.ok(!defense.striking(siege, [at(8, [WORK])]));
+assert.ok(defense.striking(siege, [at(9, [WORK])]));
+assert.ok(defense.striking(siege, [at(20, [HEAL])]));
+
 console.log('defense : ok');
