@@ -124,6 +124,14 @@ function fed(room) {
 // et se poste à portée de sa cible, pour que l'énergie livrée serve sans nouveau trajet.
 function wait(creep) {
   if (sources.goBack(creep)) return;
+  // Amélioration en pause (chantiers, hostiles) : le dépôt des upgraders sert de réserve aux builders.
+  // Le 2026-12-01 sur E57S44 (RCL 2), 466 d'énergie y dormaient pendant que les builders attendaient vides à côté.
+  const d = upgraders.paused(creep.room) && sources.depot(creep.room);
+  const stash = d && (d.container ? d.container.store[RESOURCE_ENERGY] > 0 && d.container : sources.depotPile(d));
+  if (stash) {
+    if ((stash.store ? creep.withdraw(stash, RESOURCE_ENERGY) : creep.pickup(stash)) === ERR_NOT_IN_RANGE) move.to(creep, stash);
+    return;
+  }
   const pile = creep.pos.findInRange(FIND_DROPPED_RESOURCES, 1, {
     filter: (r) => r.resourceType === RESOURCE_ENERGY && !sources.depotReserved(r),
   })[0];
