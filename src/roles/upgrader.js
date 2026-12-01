@@ -13,6 +13,10 @@ const STORAGE_HIGH = 5000;
 const RESERVE_RCL = 7;
 const RESERVE_LOW = 100000;
 const RESERVE_HIGH = 105000;
+// Sous ce RCL, les chantiers ne mettent pas l'amélioration en pause : revenu partagé avec les builders (spawner).
+// Le 2026-12-01 sur E57S44, extensions puis conteneurs ont gelé le contrôleur à 135 / 45 000 pendant ~2 500 ticks,
+// mode sans échec en cours et tour seulement au RCL 3.
+const BUILD_PAUSE_RCL = 3;
 
 // Seuils du stockage bas de la salle : [bas, reprise].
 function thresholds(room) {
@@ -44,6 +48,7 @@ function paused(room) {
   if (room.memory.downgrade) return false;
   if (Memory.war) return true;
   if (storageLow(room)) return true;
+  if (room.controller.level < BUILD_PAUSE_RCL) return !room.controller.safeMode && defense.intruders(room).length > 0;
   return !defense.secure(room);
 }
 
@@ -192,4 +197,4 @@ function spots(room) {
   return Math.max(1, posts(room, d).length);
 }
 
-module.exports = { run, paused, posts, spots, builderWork, storageHigh };
+module.exports = { run, paused, posts, spots, builderWork, storageHigh, BUILD_PAUSE_RCL };

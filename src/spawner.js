@@ -72,6 +72,14 @@ const MAX_GUARDS = 3;
 const ECONOMY_ROLES = ['miner', 'hauler', 'filler', 'remoteMiner', 'remoteHauler', 'reserver', 'keeperKiller', 'mineralMiner', 'mineralHauler'];
 // Renseignements sur une salle voisine jugés périmés après ce nombre de ticks : un éclaireur va les rafraîchir.
 const SCOUT_REFRESH = 5000;
+// Part du revenu aux builders pendant les chantiers sous upgraders.BUILD_PAUSE_RCL, le reste aux upgraders.
+// ponytail: partage fixe ; le régler sur l'avancée des chantiers si construction ou amélioration traîne.
+const BUILD_SHARE_EARLY = 0.5;
+
+// Vrai si la salle améliore pendant ses chantiers (sous upgraders.BUILD_PAUSE_RCL).
+function earlyBuild(room) {
+  return room.controller.level < upgraders.BUILD_PAUSE_RCL;
+}
 // Garde-fou de rétrogradation : priorité à l'amélioration sous DOWNGRADE_LOW de CONTROLLER_DOWNGRADE,
 // levée au-dessus de DOWNGRADE_HIGH (hystérésis : chaque amélioration ne rend que 100 ticks).
 const DOWNGRADE_LOW = 0.1;
@@ -129,8 +137,10 @@ function upgraderRatio(room) {
 
 // Revenu laissé aux upgraders : hors chantier, la dépense du builder vivant (murs, réparations) est retirée du revenu.
 // Sans ça, l'upgrader est taillé sur tout le revenu, le stockage se vide et il attend en pause la moitié du temps.
+// Pendant les chantiers sous upgraders.BUILD_PAUSE_RCL, l'amélioration continue avec la part du revenu que les builders
+// ne prennent pas (BUILD_SHARE_EARLY) ; dès ce RCL, elle est en pause et le budget ne sert qu'à garder l'effectif.
 function upgradeBudget(room, net, work) {
-  if (room.find(FIND_MY_CONSTRUCTION_SITES).length) return net;
+  if (room.find(FIND_MY_CONSTRUCTION_SITES).length) return earlyBuild(room) ? net * (1 - BUILD_SHARE_EARLY) : net;
   return net - (work.builder || 0) * REPAIR_SPEND;
 }
 
@@ -245,7 +255,7 @@ function guards(young, home) {
 // au lieu de payer tous les mineurs avant de pouvoir transporter.
 // `remoteNeed` : sources distantes à qui il manque un mineur ou du transport (remoteMining.missing).
 // `net` : revenu net (netIncome) ; `work` : WORK vivants des upgraders et des builders.
-// Upgraders et builders se partagent le revenu sans se le disputer : pendant les chantiers, tout va aux builders et aucun upgrader n'est créé ; ensuite les builders deviennent upgraders.
+// Upgraders et builders se partagent le revenu sans se le disputer : pendant les chantiers, tout va aux builders et aucun upgrader n'est créé (dès upgraders.BUILD_PAUSE_RCL ; avant, partage BUILD_SHARE_EARLY) ; ensuite les builders deviennent upgraders.
 // Un upgrader de plus seulement si son corps entre dans le revenu (revenu / consommation par WORK) : sans ça,
 // un dernier corps de MIN_UPGRADER_WORK fait dépasser le revenu et vide le stockage jusqu'à la pause.
 // Builders : un créep de plus tant que les WORK vivants restent sous revenu / consommation par WORK.
@@ -260,6 +270,8 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
   // Tout chantier, murs et remparts compris : les builders prennent le revenu, l'amélioration attend la fin
   // des chantiers (voir upgrader.paused). Les réparations ne comptent pas : ensuite, l'amélioration reprend à fond.
   const building = sites.length > 0;
+  // Chantiers sous upgraders.BUILD_PAUSE_RCL : revenu partagé (BUILD_SHARE_EARLY), upgraders créés comme hors chantier.
+  const shared = building && earlyBuild(room);
   const up = roomCounts.upgrader || 0;
   // Plus petit corps d'upgrader possible ici : avant les extensions, la capacité ne permet pas MIN_UPGRADER_WORK.
   const step = Math.min(MIN_UPGRADER_WORK, buildBody('upgrader', room.energyCapacityAvailable, room).filter((p) => p === WORK).length);
@@ -271,15 +283,15 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
   // Vigilance (defense.vigil, mode sans échec indisponible) : un seul upgrader, l'énergie reste à la défense.
   const maxUp = defense.vigil(room) ? 1 : upgraders.spots(room);
   const moreUp = !upgraders.paused(room) && up < maxUp
-    && ((urgent && !up) || (building ? up < (room.memory.upgraders || 0) : funded));
+    && ((urgent && !up) || (building && !shared ? up < (room.memory.upgraders || 0) : funded));
   const upgrader = up + (moreUp ? 1 : 0);
-  if (!building) room.memory.upgraders = upgrader;
+  if (!building || shared) room.memory.upgraders = upgrader;
   const need = list.reduce((sum, s) => sum + haulCapacity(room, s, (miners[s.id] || {}).work), 0);
   const bd = roomCounts.builder || 0;
   // Au moins un builder pendant les chantiers, même à revenu nul. Sans chantier, un seul s'il reste à réparer
   // (murs et remparts montés en parallèle de l'amélioration) ou une barrière à remplacer.
   const damaged = defense.damagedStructure(room);
-  const builder = building ? bd + (!bd || (work.builder || 0) < net / BUILD_SPEND ? 1 : 0)
+  const builder = building ? bd + (!bd || (work.builder || 0) < (shared ? net * BUILD_SHARE_EARLY : net) / BUILD_SPEND ? 1 : 0)
     : fortifying(room, damaged) ? (defense.exposed(room) ? FORTIFY_BUILDERS_WAR : FORTIFY_BUILDERS)
       : (damaged || room.memory.swapBarrier || needsRepair(room) ? 1 : 0);
   return {
