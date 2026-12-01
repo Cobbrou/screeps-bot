@@ -2,6 +2,11 @@ const move = require('../move');
 const sources = require('../sources');
 const defense = require('../defense');
 const mineralHauler = require('./mineralHauler');
+const upgraders = require('./upgrader');
+
+// Tas du dépôt laissé aux upgraders, sauf amélioration en pause (chantiers, hostiles) : il nourrit alors les builders.
+// Le 2026-12-01 sur E57S44 (RCL 2), 466 d'énergie dormaient au dépôt, upgraders en pause, builders vides à côté.
+const reserved = (r) => sources.depotReserved(r) && !upgraders.paused(r.room);
 
 // Énergie au sol au-delà de laquelle le dépôt sans conteneur n'est plus alimenté : le tas perd 1 par tranche
 // de 1 000 à chaque tick, inutile de l'entasser plus que ne le ferait un conteneur.
@@ -120,7 +125,7 @@ function pickupTarget(creep) {
   const roomSources = sources.list(room);
   const dropped = creep.pos.findClosestByRange(FIND_DROPPED_RESOURCES, {
     filter: (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= 50
-      && !sources.depotReserved(r) && !roomSources.some((s) => r.pos.inRangeTo(s, 1))
+      && !reserved(r) && !roomSources.some((s) => r.pos.inRangeTo(s, 1))
       && safe(r) && move.reachable(creep, r),
   });
   if (dropped) return dropped;
@@ -241,7 +246,7 @@ function fillNearby(creep) {
 function pickupNearby(creep) {
   if (!creep.store.getFreeCapacity(RESOURCE_ENERGY)) return;
   const pile = creep.pos.findInRange(FIND_DROPPED_RESOURCES, 1, {
-    filter: (r) => r.resourceType === RESOURCE_ENERGY && !sources.depotReserved(r),
+    filter: (r) => r.resourceType === RESOURCE_ENERGY && !reserved(r),
   })[0];
   if (pile) creep.pickup(pile);
 }
@@ -289,7 +294,8 @@ function deliveryTarget(creep, skip) {
       return builder;
     }
   }
-  const depot = sources.depot(room);
+  // Amélioration en pause : rien au dépôt, le transporteur garde sa charge pour le prochain builder ou structure.
+  const depot = !upgraders.paused(room) && sources.depot(room);
   if (depot && depot.container) {
     if (depot.container.store.getFreeCapacity(RESOURCE_ENERGY) > 0) return depot.container;
   } else if (depot) {
