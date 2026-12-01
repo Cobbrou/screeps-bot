@@ -193,7 +193,7 @@ function needsRepair(room) {
   return room.find(FIND_STRUCTURES, {
     filter: (s) => s.hits < s.hitsMax * REPAIR_RATIO
       && s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART
-      && s.structureType !== STRUCTURE_TERMINAL_NODE,
+      && s.structureType !== 'terminalNode',
   }).length > 0;
 }
 

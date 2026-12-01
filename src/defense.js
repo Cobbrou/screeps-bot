@@ -139,7 +139,8 @@ function damagedStructure(room) {
   const idle = quiet(room);
   for (const s of structures) {
     // Saison 12 : nœud de terminal neutre, irréparable (il se répare seul) ; une tour s'y bloquerait.
-    if (outside(s) || s.structureType === STRUCTURE_TERMINAL_NODE) continue;
+    // Chaîne en dur : STRUCTURE_TERMINAL_NODE n'existe pas hors saison (ReferenceError).
+    if (outside(s) || s.structureType === 'terminalNode') continue;
     if (s.structureType === STRUCTURE_WALL && !cut.has(key(s))) continue;
     if (planned && s.structureType === STRUCTURE_RAMPART && !cut.has(key(s)) && !covered.has(key(s))) continue;
     const dying = s.structureType === STRUCTURE_RAMPART && s.hits <= RAMPART_DYING;
