@@ -80,6 +80,19 @@ const BUILD_SHARE_EARLY = 0.5;
 function earlyBuild(room) {
   return room.controller.level < upgraders.BUILD_PAUSE_RCL;
 }
+
+// Part du conteneur du dépôt au-delà de laquelle il est jugé plein.
+const DEPOT_FULL = 0.9;
+
+// Vrai si le conteneur du dépôt des upgraders (avant le stockage) est presque plein : la livraison dépasse leur
+// consommation, les haulers n'ont plus où livrer. Un upgrader de plus (dans la limite des postes), aucun hauler de renfort.
+// Le 2026-12-02 sur E57S44 : dépôt à 1 992 / 2 000, 9 haulers sur 10 pleins sans cible, 3 880 au sol à la source sud,
+// 2 upgraders de 4 WORK seulement (moitié du revenu, partage des chantiers, builder presque sans travail).
+function depotFull(room) {
+  const d = sources.depot(room);
+  return !!d && !!d.container && d.container !== room.storage
+    && d.container.store[RESOURCE_ENERGY] >= d.container.store.getCapacity(RESOURCE_ENERGY) * DEPOT_FULL;
+}
 // Garde-fou de rétrogradation : priorité à l'amélioration sous DOWNGRADE_LOW de CONTROLLER_DOWNGRADE,
 // levée au-dessus de DOWNGRADE_HIGH (hystérésis : chaque amélioration ne rend que 100 ticks).
 const DOWNGRADE_LOW = 0.1;
@@ -276,7 +289,8 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
   // Plus petit corps d'upgrader possible ici : avant les extensions, la capacité ne permet pas MIN_UPGRADER_WORK.
   const step = Math.min(MIN_UPGRADER_WORK, buildBody('upgrader', room.energyCapacityAvailable, room).filter((p) => p === WORK).length);
   const upNet = upgradeBudget(room, net, work);
-  const funded = up ? (work.upgrader || 0) + step <= upNet / UPGRADE_SPEND : upNet > 0;
+  const full = depotFull(room);
+  const funded = full || (up ? (work.upgrader || 0) + step <= upNet / UPGRADE_SPEND : upNet > 0);
   // Rétrogradation proche : au moins un upgrader, même pendant les chantiers.
   // Pendant les chantiers, l'effectif voulu avant eux (room.memory.upgraders) est maintenu : les upgraders
   // en fin de vie sont remplacés, seule l'augmentation attend la fin des chantiers.
@@ -303,7 +317,7 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
     // ramassé en passant par ceux qui existent.
     hauler: Math.max(need && room.memory.storageLow ? STORAGE_LOW_HAULERS : 0, (roomCounts.hauler || 0)
       + (need > (carry || 0)
-        || ((carry || 0) < need * HAUL_BACKLOG_RATIO
+        || (!full && (carry || 0) < need * HAUL_BACKLOG_RATIO
           && list.some((s) => { const box = sources.container(s); return box && !sources.sourceLink(s) && box.store.getFreeCapacity(RESOURCE_ENERGY) === 0; }))
         ? 1 : 0)),
     miner: (roomCounts.miner || 0) + (list.some((s) => needsMiner(s, miners)) ? 1 : 0),
@@ -635,7 +649,8 @@ module.exports.run = function () {
     if (role === 'upgrader') {
       const roomWork = work[room.name] || {};
       const lack = Math.floor(upgradeBudget(room, net, roomWork) / UPGRADE_SPEND - (roomWork.upgrader || 0));
-      const parts = Math.max(lack, MIN_UPGRADER_WORK);
+      // Dépôt plein (depotFull) : corps plein, le stock suffit à le nourrir.
+      const parts = depotFull(room) ? MAX_CREEP_SIZE : Math.max(lack, MIN_UPGRADER_WORK);
       energy = Math.min(energy, BODYPART_COST[CARRY] + parts * BODYPART_COST[WORK] + Math.ceil(parts / upgraderRatio(room)) * BODYPART_COST[MOVE]);
     }
     const body = buildBody(role, energy, room, memory.sourceId, memory.target);
