@@ -60,6 +60,22 @@ function blockExits(costs) {
   return costs;
 }
 
+// Rend infranchissables les cases de nos créeps arrivés sur leur case de travail (mineur sur son conteneur,
+// upgrader sur sa place) : `push` ne les déplace jamais. Sinon le chemin des routiers passe par le conteneur
+// du mineur (route posée dessus) et le transporteur chargé attend ROAD_STUCK_TICKS derrière lui à chaque trajet
+// (E57S44 le 2026-12-02 : hauler planté en 11,12 derrière le mineur en 11,11, spawn à sec).
+function blockParked(self, roomName, costs) {
+  if (!costs) return costs;
+  for (const name in Game.creeps) {
+    const c = Game.creeps[name];
+    const g = goals[name];
+    if (c !== self && g && c.pos.roomName === roomName && g.roomName === roomName && c.pos.x === g.x && c.pos.y === g.y) {
+      costs.set(c.pos.x, c.pos.y, 255);
+    }
+  }
+  return costs;
+}
+
 // Remplace `creep.moveTo` : même signature et même code de retour.
 // Le chemin est calculé par `moveTo`, mais le pas est seulement noté : `run` l'exécute en fin de tick,
 // en poussant les créeps immobiles qui barrent la route.
@@ -90,7 +106,9 @@ function to(creep, target, opts = {}) {
   // Cible dans la salle : cases de sortie interdites. Un pas dessus fait changer de salle (ex. : longer une ligne
   // de murs collée au bord), où le créep peut se faire tuer.
   if (pos.roomName === creep.pos.roomName) {
-    opts = Object.assign({ maxRooms: 1, costCallback: (roomName, costs) => blockExits(costs) }, opts);
+    opts = Object.assign({ maxRooms: 1, costCallback: (roomName, costs) => blockParked(creep, roomName, blockExits(costs)) }, opts);
+  } else {
+    opts = Object.assign({ costCallback: (roomName, costs) => blockParked(creep, roomName, costs) }, opts);
   }
   goals[creep.name] = { x: pos.x, y: pos.y, roomName: pos.roomName };
   // `moveTo` (et `moveByPath` qu'il appelle) finit toujours par `this.move(direction)` : on intercepte ce pas.
