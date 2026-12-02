@@ -165,9 +165,11 @@ function damagedStructure(room) {
 // et aux tours. Un hostile resté dehors (drainer au bord) n'atteint aucune structure (CUT_MARGIN du planner).
 // Les réparations ne la bloquent pas : murs et remparts restent presque toujours sous leur cible, la salle ne serait
 // jamais prête ; les tours et un builder les montent en parallèle de l'amélioration.
+// Les chantiers de route non plus : le planner en pose sans cesse (routes de la salle, routes distantes), et la pause
+// sans builder pour les finir laissait la salle sans upgrader (E57S44, 2026-12-02 : 3 routes, 0 upgrader, rétrogradation à 25 %).
 function secure(room) {
   if (!room.controller.safeMode && intruders(room).length) return false;
-  return !room.find(FIND_MY_CONSTRUCTION_SITES).length;
+  return !room.find(FIND_MY_CONSTRUCTION_SITES, { filter: (s) => s.structureType !== STRUCTURE_ROAD }).length;
 }
 
 // Dégâts d'une tour à `range` : TOWER_POWER_ATTACK jusqu'à TOWER_OPTIMAL_RANGE, puis baisse linéaire
