@@ -15,9 +15,11 @@ const DETOUR_TICKS = 3;
 const ROAD_ROLES = new Set(['miner', 'hauler', 'remoteMiner', 'remoteHauler']);
 const ROAD_COSTS = { plainCost: 10, swampCost: 50, maxOps: 6000 };
 // Transporteur à vide (que des MOVE et des CARRY vides) : aucune fatigue, une case par tick sur tout terrain.
-// Il coupe au plus court et laisse la route aux créeps chargés.
+// Il coupe au plus court et laisse la route aux créeps chargés. Sauf `remoteHauler`, tenu à la route même à vide
+// (E58S44 le 2026-12-02 : il quittait la route en 35,12 pour couper vers sa source).
 const FREE_COSTS = { plainCost: 1, swampCost: 1 };
-const unladen = (creep) => !creep.store.getUsedCapacity() && creep.body.every((p) => p.type === MOVE || p.type === CARRY);
+const unladen = (creep) => creep.memory.role !== 'remoteHauler' && !creep.store.getUsedCapacity()
+  && creep.body.every((p) => p.type === MOVE || p.type === CARRY);
 // Coûts du tracé des routes (planner, remoteMining) : une fois la route posée, chaque case coûte 1 tick quel que soit
 // le terrain, donc le chemin le plus court en cases est le plus rapide. Écarts faibles : route existante (ROAD) puis
 // plaine puis marais ne départagent que des chemins de longueur voisine (un détour d'une case pour réutiliser
