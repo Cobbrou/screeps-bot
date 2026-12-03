@@ -139,7 +139,10 @@ function around(k, r) {
   const cells = [];
   for (let dx = -r; dx <= r; dx++) {
     for (let dy = -r; dy <= r; dy++) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) === r) cells.push(k + dx * 50 + dy);
+      // Hors de la salle : écarté, k + dx * 50 + dy retomberait sur la colonne voisine.
+      const x = Math.floor(k / 50) + dx;
+      const y = k % 50 + dy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && x >= 0 && x < 50 && y >= 0 && y < 50) cells.push(x * 50 + y);
     }
   }
   return cells;
@@ -429,8 +432,8 @@ function planExtras(room, plan, costs) {
 }
 
 // Cases libres les plus proches du stockage, en damier autour de lui pour laisser passer les créeps,
-// sans structure (rempart de porte), hors diagonale de service des labs.
-function lateCells(room, plan, costs) {
+// sans structure (rempart de porte), hors diagonale de service des labs. Jusqu'à `radius` cases du stockage.
+function lateCells(room, plan, costs, radius = MAX_RADIUS) {
   const free = freeCell(room, plan, costs);
   const storage = plan[STRUCTURE_STORAGE][0];
   const even = (k) => (Math.floor(k / 50) + k % 50 + Math.floor(storage / 50) + storage % 50) % 2 === 0;
@@ -439,7 +442,7 @@ function lateCells(room, plan, costs) {
   const corner = input - LAB_INPUTS[0][0] * 50 - LAB_INPUTS[0][1];
   const labPath = plan[STRUCTURE_LAB].length ? LAB_PATH.map(([dx, dy]) => corner + dx * 50 + dy) : [];
   const cells = [];
-  for (let r = 2; r <= MAX_RADIUS; r++) {
+  for (let r = 2; r <= radius; r++) {
     cells.push(...around(storage, r).filter((k) => even(k) && free(k) && !labPath.includes(k)
       && !room.lookForAt(LOOK_STRUCTURES, Math.floor(k / 50), k % 50).length));
   }
@@ -723,13 +726,14 @@ function planCut(room, plan, costs) {
 }
 
 // Cases du plan tombées dans la coupe (plan d'avant EDGE), sans structure ni chantier de leur type : déplacées sur
-// la case libre intérieure la plus proche du stockage (lateCells). Un rempart de moins à entretenir par case, buildCut
-// y remet un mur. Vrai si une case a bougé (portes à recalculer).
+// la case libre intérieure la plus proche du stockage (lateCells, sans limite de rayon : la base est souvent pleine
+// à MAX_RADIUS). Un rempart de moins à entretenir par case, buildCut y remet un mur. Vrai si une case a bougé
+// (portes à recalculer).
 function moveOffCut(room, plan, costs) {
   const cut = new Set(plan.cut);
   const inside = defense.insideCells(room);
-  if (!inside) return false;
-  const free = lateCells(room, plan, costs).filter((k) => inside.has(k) && !cut.has(k));
+  if (!inside || ![...PLANNED, ...EXTRA].some((type) => (plan[type] || []).some((k) => cut.has(k)))) return false;
+  const free = lateCells(room, plan, costs, 49).filter((k) => inside.has(k) && !cut.has(k));
   let moved = false;
   for (const type of [...PLANNED, ...EXTRA]) {
     const list = plan[type] || [];
