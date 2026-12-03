@@ -709,6 +709,7 @@ function planCut(room, plan, costs) {
       return damage ? Math.max(1, Math.round(Math.pow(best / damage, CUT_TOWER_EXPONENT))) : 1;
     });
   }
+  if (moveOffCut(room, plan, costs)) delete plan.doors;
   if (plan.doors) return;
   // Plan d'avant plan.doors : ses portes (une par tronçon) sont oubliées, buildCut remet des murs à la place des inutiles.
   delete plan.gates;
@@ -719,6 +720,31 @@ function planCut(room, plan, costs) {
   plan.doors = minCut.gates(walkable, plan.cut,
     [...routed, ...plan.cut.filter((k) => ramparts.has(k)), ...plan.cut.filter((k) => !walls.has(k))],
     (k) => cells.includes(k) || anchors.some((o) => range(key(o), k) <= 1));
+}
+
+// Cases du plan tombées dans la coupe (plan d'avant EDGE), sans structure ni chantier de leur type : déplacées sur
+// la case libre intérieure la plus proche du stockage (lateCells). Un rempart de moins à entretenir par case, buildCut
+// y remet un mur. Vrai si une case a bougé (portes à recalculer).
+function moveOffCut(room, plan, costs) {
+  const cut = new Set(plan.cut);
+  const inside = defense.insideCells(room);
+  if (!inside) return false;
+  const free = lateCells(room, plan, costs).filter((k) => inside.has(k) && !cut.has(k));
+  let moved = false;
+  for (const type of [...PLANNED, ...EXTRA]) {
+    const list = plan[type] || [];
+    for (let i = 0; i < list.length && free.length; i++) {
+      const x = Math.floor(list[i] / 50);
+      const y = list[i] % 50;
+      if (!cut.has(list[i]) || [...room.lookForAt(LOOK_STRUCTURES, x, y), ...room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y)]
+        .some((s) => s.structureType === type)) continue;
+      costs.set(x, y, 0);
+      list[i] = free.shift();
+      costs.set(Math.floor(list[i] / 50), list[i] % 50, 255);
+      moved = true;
+    }
+  }
+  return moved;
 }
 
 // Vrai si une case de sortie (bord de la salle) est joignable depuis la base sans traverser la coupe (defense.insideCells).
