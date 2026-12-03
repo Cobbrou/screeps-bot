@@ -66,6 +66,13 @@ const twoSides = (x, y) => {
 };
 assert.strictEqual(minCut.gates(twoSides, [20 * 50 + 10, 30 * 50 + 10]).length, 2);
 
+// Poche d'une case (30,30) enfermée par la coupe, sans case utile : pas de porte vers elle.
+const ring = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]].map(([dx, dy]) => (30 + dx) * 50 + 30 + dy);
+const pocketCut = [holes[0], ...ring];
+const onlyPartition = (x, y) => twoHoles(x, y) && (x !== 20 || y === 10);
+assert.strictEqual(minCut.gates(onlyPartition, pocketCut).length, 2);
+assert.deepStrictEqual(minCut.gates(onlyPartition, pocketCut, [], (k) => k === 40 * 50 + 40), [holes[0]]);
+
 // Sorties à gauche et à droite, cloisons percées à x = 20 et x = 30, base entre les deux : les deux sont fermées.
 const bothCut = minCut(twoSides, new Set([25 * 50 + 25]), one);
 assert.deepStrictEqual(bothCut.slice().sort(), [20 * 50 + 10, 30 * 50 + 10].sort());

@@ -31,6 +31,10 @@ const ROAD_MIN_RCL = 3;
 const CONTAINER_MIN_RCL = 2;
 // Marge gardée autour de la base par la coupe : un RANGED_ATTACK resté dehors n'atteint aucune structure.
 const CUT_MARGIN = 3;
+// Structures du plan à au moins EDGE cases du bord : la coupe ne se pose pas à portée 1 d'une sortie (x = 2 au plus
+// près), une structure en x = 2 tombait dans la coupe avec un rempart à entretenir dessus.
+// ponytail: borne fixe sur les 4 côtés, perd un anneau de cases le long des bords fermés par le terrain.
+const EDGE = 3;
 // Coût d'une barrière de la coupe : (dégâts max des 2 premières tours / leurs dégâts sur la case) ^ CUT_TOWER_EXPONENT,
 // de 1 au pied des tours à 4^3 = 64 au-delà de TOWER_FALLOFF_RANGE. Un goulot de 2 cases au bord de la salle coûte
 // plus qu'une ligne de 8 cases sous le feu des tours : la coupe se resserre autour de la base.
@@ -204,7 +208,7 @@ function planCells(room, spawn, costs, hub) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || (dx + dy) % 2) continue;
         const x = spawn.pos.x + dx;
         const y = spawn.pos.y + dy;
-        if (x < 2 || x > 47 || y < 2 || y > 47 || terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+        if (x < EDGE || x > 49 - EDGE || y < EDGE || y > 49 - EDGE || terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
         if (costs.get(x, y) !== 0) continue;
         if (avoid.some((o) => o.pos.getRangeTo(x, y) <= 2)) continue;
         if (hubCells.some((k) => range(k, x * 50 + y) <= 1)) continue;
@@ -345,7 +349,7 @@ function planLinks(room, plan, costs) {
   const free = (k) => {
     const x = Math.floor(k / 50);
     const y = k % 50;
-    return x >= 2 && x <= 47 && y >= 2 && y <= 47 && terrain.get(x, y) !== TERRAIN_MASK_WALL && costs.get(x, y) === 0;
+    return x >= EDGE && x <= 49 - EDGE && y >= EDGE && y <= 49 - EDGE && terrain.get(x, y) !== TERRAIN_MASK_WALL && costs.get(x, y) === 0;
   };
   const storage = plan.hub.storage;
   const posts = upgraders.posts(room, { pos: new RoomPosition(Math.floor(storage / 50), storage % 50, room.name) });
@@ -378,7 +382,7 @@ function freeCell(room, plan, costs) {
   return (k) => {
     const x = Math.floor(k / 50);
     const y = k % 50;
-    return x >= 2 && x <= 47 && y >= 2 && y <= 47 && terrain.get(x, y) !== TERRAIN_MASK_WALL && costs.get(x, y) === 0
+    return x >= EDGE && x <= 49 - EDGE && y >= EDGE && y <= 49 - EDGE && terrain.get(x, y) !== TERRAIN_MASK_WALL && costs.get(x, y) === 0
       && !avoid.some((a) => range(a, k) <= 2) && !hubCells.some((h) => range(h, k) <= 1);
   };
 }
@@ -683,10 +687,11 @@ function planCut(room, plan, costs) {
     plan.clear = true;
   }
   delete plan.open;
+  const skip = [STRUCTURE_EXTRACTOR, 'cut', 'doors'];
+  const cells = Object.entries(plan).filter(([type, v]) => Array.isArray(v) && !skip.includes(type)).flatMap(([, v]) => v);
+  if (plan.hub) cells.push(plan.hub.container);
+  const anchors = [...sources.list(room), room.controller];
   if (!plan.cut) {
-    const skip = [STRUCTURE_EXTRACTOR, 'cut', 'doors'];
-    const cells = Object.entries(plan).filter(([type, v]) => Array.isArray(v) && !skip.includes(type)).flatMap(([, v]) => v);
-    if (plan.hub) cells.push(plan.hub.container);
     const base = new Set();
     const guard = (k, margin) => {
       for (let x = Math.floor(k / 50) - margin; x <= Math.floor(k / 50) + margin; x++) {
@@ -696,7 +701,7 @@ function planCut(room, plan, costs) {
       }
     };
     for (const k of cells) guard(k, CUT_MARGIN);
-    for (const o of [...sources.list(room), room.controller]) guard(key(o), 1);
+    for (const o of anchors) guard(key(o), 1);
     const towers = plan[STRUCTURE_TOWER].slice(0, CONTROLLER_STRUCTURES[STRUCTURE_TOWER][6]);
     const best = towers.length * TOWER_POWER_ATTACK;
     plan.cut = minCut(walkable, base, (x, y) => {
@@ -712,7 +717,8 @@ function planCut(room, plan, costs) {
   const ramparts = new Set(barriers.filter((s) => s.structureType === STRUCTURE_RAMPART).map(key));
   const routed = plan.cut.filter((k) => !walls.has(k) && costs.get(Math.floor(k / 50), k % 50) !== 0);
   plan.doors = minCut.gates(walkable, plan.cut,
-    [...routed, ...plan.cut.filter((k) => ramparts.has(k)), ...plan.cut.filter((k) => !walls.has(k))]);
+    [...routed, ...plan.cut.filter((k) => ramparts.has(k)), ...plan.cut.filter((k) => !walls.has(k))],
+    (k) => cells.includes(k) || anchors.some((o) => range(key(o), k) <= 1));
 }
 
 // Vrai si une case de sortie (bord de la salle) est joignable depuis la base sans traverser la coupe (defense.insideCells).

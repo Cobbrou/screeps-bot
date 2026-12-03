@@ -98,9 +98,12 @@ function minCut(walkable, base, cost) {
 
 // Portes de la coupe : le moins de cases qui relient toutes les zones qu'elle sépare, les zones qui donnent sur un même
 // côté de la salle comptant pour une seule (même voisine). `preferred` : cases essayées avant le reste de la coupe.
-function gates(walkable, cut, preferred = []) {
+// `useful(k)` : case qui mérite un passage (structure prévue, abord d'une source). Une zone sans bord ni case utile
+// (poche que la coupe laisse contre le terrain) reste sans porte : pas de rempart pour une case où personne ne va.
+function gates(walkable, cut, preferred = [], useful = () => true) {
   const closed = new Set(cut);
   const zone = new Map();
+  const kept = new Set();
   // Union-find : un groupe par zone, 0 à 3 pour les côtés de la salle.
   const parent = [0, 1, 2, 3];
   const find = (a) => {
@@ -125,6 +128,7 @@ function gates(walkable, cut, preferred = []) {
       const cell = stack.pop();
       const x = Math.floor(cell / SIZE);
       const y = cell % SIZE;
+      if (x === 0 || y === 0 || x === SIZE - 1 || y === SIZE - 1 || useful(cell)) kept.add(id);
       if (x === 0) join(id, 0);
       if (y === 0) join(id, 1);
       if (x === SIZE - 1) join(id, 2);
@@ -138,7 +142,7 @@ function gates(walkable, cut, preferred = []) {
   }
   const doors = [];
   for (const k of new Set([...preferred.filter((c) => closed.has(c)), ...cut])) {
-    const zones = near(k).filter((n) => zone.has(n)).map((n) => zone.get(n));
+    const zones = near(k).filter((n) => kept.has(zone.get(n))).map((n) => zone.get(n));
     // filter et non some : la case relie toutes les zones qu'elle touche.
     if (zones.filter((z) => join(z, zones[0])).length) doors.push(k);
   }
