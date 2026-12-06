@@ -13,7 +13,12 @@ for (const name of ['sources', 'defense', 'intel', 'expansion', 'roles/upgrader'
   const path = require.resolve(`../src/${name}`);
   require.cache[path] = { id: path, filename: path, loaded: true, exports: {} };
 }
-const { emergencyRole, fortifying } = require('../src/spawner');
+const { emergencyRole, fortifying, depotDetour } = require('../src/spawner');
+
+// Écart jusqu'au dépôt : W21S25 (source à 6 cases, dépôt à 60 cases du spawn, 32 en ligne droite) ; hub collé au spawn.
+assert.strictEqual(depotDetour(6, 60, 32), 48);
+assert.strictEqual(depotDetour(8, 5, 6), 0);
+assert.strictEqual(depotDetour(6, 0, 20), 14);
 
 // Mineur et hauler, harvester, ou filler avec du stock : pas d'urgence.
 assert.strictEqual(emergencyRole({ miner: 1, hauler: 1 }, { hauler: 1 }, false), undefined);

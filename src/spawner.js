@@ -162,6 +162,13 @@ function upgradeBudget(room, net, work) {
 // Vrai s'il manque un mineur sur la source : moins de MAX_MINER_WORK au total et une case libre pour un de plus.
 // `count` ignore les mineurs en fin de vie (leur successeur est lancé à l'avance), `total` les compte :
 // au plus un mineur de plus que de cases, le temps que le mourant laisse sa place.
+// Cases de plus que le chemin spawn → source (`sourceLen`) pour aller de la source au dépôt des upgraders : au moins
+// la ligne droite (`range`), et au moins le chemin spawn → dépôt (`depotLen`) moins l'aller spawn → source
+// (inégalité triangulaire). La ligne droite ne voit pas les murs : 32 cases pour 60 de chemin sur W21S25.
+function depotDetour(sourceLen, depotLen, range) {
+  return Math.max(0, Math.max(range, depotLen - sourceLen) - sourceLen);
+}
+
 function needsMiner(source, miners) {
   const m = miners[source.id] || { work: 0, count: 0, total: 0 };
   const spots = sources.spots(source);
@@ -174,7 +181,10 @@ function needsMiner(source, miners) {
 // vivants, et non à leur nombre : ceux nés avant les extensions portent moins qu'un corps neuf.
 // Avec un stockage, le surplus y part une fois spawn et extensions pleins : si le stockage est plus loin que le spawn,
 // l'écart compte à l'aller et au retour (une case par tick, sur route).
-// ponytail: écart en ligne droite, sous le trajet réel (21 cases pour environ 28 ticks) ; HAUL_SHARE_MARGIN le couvre.
+// Le dépôt des upgraders (stockage, ou conteneur du hub avant lui) compte de même : le 2026-12-06 sur W21S25, contrôleur
+// dans une poche à 60 cases du spawn, besoin estimé sur les 6 cases spawn → source, 3 haulers pour 6 à 8 nécessaires,
+// 10 400 d'énergie au sol aux sources et dépôt vide.
+// ponytail: écart estimé (ligne droite ou inégalité triangulaire), sous le trajet réel ; HAUL_SHARE_MARGIN le couvre.
 function haulCapacity(room, source, work) {
   if (!work) return 0;
   if (sources.linked(source)) return 0;
@@ -182,7 +192,9 @@ function haulCapacity(room, source, work) {
   const scan = routeTerrain(room, source.id);
   // Sans route connue : la capacité d'un hauler neuf.
   if (!scan) return buildBody('hauler', room.energyCapacityAvailable, room).filter((p) => p === CARRY).length * CARRY_CAPACITY;
-  const far = room.storage ? Math.max(0, source.pos.getRangeTo(room.storage) - scan.factors.length) : 0;
+  const d = sources.depot(room);
+  const depotRoute = ((room.memory.routes || {})[room.controller.id] || []).length;
+  const far = d ? depotDetour(scan.factors.length, depotRoute, source.pos.getRangeTo(d.pos)) : 0;
   return (scan.factors.length + travelTime(scan.factors, haulerRatio(room), 1) + 2 * far) * rate;
 }
 
@@ -486,6 +498,7 @@ function emergencyRole(counts, wanted, fed) {
 
 module.exports.emergencyRole = emergencyRole;
 module.exports.fortifying = fortifying;
+module.exports.depotDetour = depotDetour;
 
 module.exports.run = function () {
   // Effectifs actuels par salle puis par rôle, WORK et nombre de mineurs par source, capacité des haulers par salle.
