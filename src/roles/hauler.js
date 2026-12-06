@@ -270,8 +270,20 @@ function deliveryTarget(creep, skip) {
     }
   }
   const free = (o) => o.store.getFreeCapacity(RESOURCE_ENERGY) - (incoming[o.id] || 0);
+  // Le dépôt des upgraders accepte encore de l'énergie : conteneur avec de la place, ou tas sous DEPOT_MAX.
+  const depot = sources.depot(room);
+  const depotOpen = !!depot && (depot.container ? depot.container.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+    : (sources.depotPile(depot) || { amount: 0 }).amount < DEPOT_MAX);
+  // Cible plus loin que le dépôt (hors stockage, que le filler et les haulers vident pour le spawn) : laissée aux haulers
+  // qui reviennent des sources. Le 2026-12-06 sur W21S25 (dépôt à 60 cases du spawn), un hauler plein à 16 cases du
+  // dépôt repartait vers une extension vidée par le spawn : va-et-vient sur le couloir, upgraders à sec, contrôleur figé.
+  // Distance croissante d'un côté, décroissante de l'autre le long du trajet : pas de demi-tour une fois engagé.
+  // ponytail: ligne droite, pas le chemin ; passer au chemin réel si un mur fausse le choix près du milieu du trajet.
+  const far = (o) => depotOpen && !(room.storage && depot.container === room.storage)
+    && creep.pos.getRangeTo(o) > creep.pos.getRangeTo(depot.pos);
   const wanted = (s) => s !== skip && needsEnergy(s) && free(s) > 0
-    && (s.structureType !== STRUCTURE_TOWER || threatened || free(s) >= TOWER_REFILL);
+    && (s.structureType !== STRUCTURE_TOWER || threatened || free(s) >= TOWER_REFILL)
+    && ((threatened && s.structureType === STRUCTURE_TOWER) || !far(s));
   // Face aux hostiles, les tours d'abord : ce sont elles qui tirent, spawn et extensions attendent.
   const structure = (threatened && creep.pos.findClosestByRange(FIND_MY_STRUCTURES, {
     filter: (s) => s.structureType === STRUCTURE_TOWER && wanted(s),
@@ -282,20 +294,15 @@ function deliveryTarget(creep, skip) {
   }
   if (!room.storage) {
     const builder = creep.pos.findClosestByRange(FIND_MY_CREEPS, {
-      filter: (c) => c !== skip && ['builder', 'pioneer'].includes(c.memory.role) && free(c) >= c.store.getCapacity() / 2,
+      filter: (c) => c !== skip && ['builder', 'pioneer'].includes(c.memory.role) && free(c) >= c.store.getCapacity() / 2
+        && !far(c),
     });
     if (builder) {
       creep.memory.deliverId = builder.id;
       return builder;
     }
   }
-  const depot = sources.depot(room);
-  if (depot && depot.container) {
-    if (depot.container.store.getFreeCapacity(RESOURCE_ENERGY) > 0) return depot.container;
-  } else if (depot) {
-    const pile = sources.depotPile(depot);
-    if (!pile || pile.amount < DEPOT_MAX) return depot.pos;
-  }
+  if (depotOpen) return depot.container || depot.pos;
   return room.storage;
 }
 
