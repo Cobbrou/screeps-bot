@@ -32,8 +32,8 @@ assert.ok(!defense.breached(null, [creep('Invader', [ATTACK, MOVE])]));
 
 // Drainer (18 HEAL, 4 200 PV) à portée 25 de 3 tours (450 dégâts, 234 nets) : au bord de la salle, il ressort
 // avant de tomber, les tours gardent leur énergie ; à 20 cases de toute sortie, elles le tuent.
-const drainer = (exitRange) => ({
-  hits: 4200, body: Array(18).fill({ type: HEAL, hits: 100 }),
+const drainer = (exitRange, owner = 'someone') => ({
+  owner: { username: owner }, hits: 4200, body: Array(18).fill({ type: HEAL, hits: 100 }),
   pos: { getRangeTo: (o) => (o === 'exit' ? exitRange : 0), findClosestByRange: () => 'exit' },
 });
 const towers = [1, 2, 3].map(() => ({ pos: { getRangeTo: () => 25 }, store: { energy: 1000 } }));
@@ -41,13 +41,16 @@ const d1 = drainer(1);
 assert.ok(!defense.killable(d1, [d1], towers, 0));
 const d20 = drainer(20);
 assert.ok(defense.killable(d20, [d20], towers, 0));
+// Invader au bord de la salle : il ne ressort pas, les tours tirent.
+const inv = drainer(1, 'Invader');
+assert.ok(defense.killable(inv, [inv], towers, 0));
 
 // Raid du 2026-11-27 : démanteleur à 12 TOUGH XGHO2 et son soigneur à 20 HEAL LHO2 (720 soin/tick), 3 tours à 690 bruts.
 // Avec les TOUGH (×0,3), 207 : jamais tuable. Deux gardiens sans boost (2 × 960) : (2 610 × 0,3) - 720 = 63 nets,
 // 16 salves avant sa sortie, trop peu. Deux gardiens boostés UH (2 × 1 920) : 639 nets, tué.
 const tough = { type: TOUGH, hits: 100, boost: 'XGHO2' };
 const breaker = {
-  hits: 5000, body: [...Array(12).fill(tough), ...Array(28).fill({ type: WORK, hits: 100 })],
+  owner: { username: 'deadlydd' }, hits: 5000, body: [...Array(12).fill(tough), ...Array(28).fill({ type: WORK, hits: 100 })],
   pos: { getRangeTo: (o) => (o === 'exit' ? 15 : 0), findClosestByRange: () => 'exit' },
 };
 const healer = { body: Array(20).fill({ type: HEAL, hits: 100, boost: 'LHO2' }), pos: { getRangeTo: () => 1 } };

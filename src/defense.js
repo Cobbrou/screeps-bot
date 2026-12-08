@@ -246,7 +246,10 @@ function killable(h, hostiles, towers, extra) {
 // Salves que les tours ont avant que `h` sorte de la salle : sa distance à la case de sortie la plus proche, plus le tick
 // en cours. Un drainer (18 HEAL) entrait en (1, 27) dans E25S3, prenait ~9 salves et ressortait se soigner, toutes les
 // ~18 ticks : ~15 énergie/tick de tours pour rien, presque tout le revenu de la salle (2026-11-26).
+// Un Invader ne ressort jamais se soigner : toutes les salves comptent. Sinon, entré au bord de W21S25 le 2026-12-08,
+// il tuait les deux mineurs sans que la tour tire (7 salves à 450 < 5 000 PV).
 function escape(h) {
+  if (h.owner.username === INVADER) return Infinity;
   const exit = h.pos.findClosestByRange(FIND_EXIT);
   return exit ? h.pos.getRangeTo(exit) + 1 : Infinity;
 }

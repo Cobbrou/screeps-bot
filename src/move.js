@@ -135,6 +135,10 @@ const ROUTE_RETRY = 10;
 function travel(creep, roomName) {
   let hop = hops[creep.name];
   if (!hop || hop.from !== creep.room.name || hop.to !== roomName || (!hop.next && Game.time % ROUTE_RETRY === 0)) {
+    // Intel de la salle traversée mise à jour (propriétaire, hostiles) avant le trajet : sans ça, une intel périmée
+    // envoyait tous les créeps au même piège. Le 2026-12-07, 41 claimers sont morts un par un dans W22S25, prise par
+    // Raithe depuis le dernier passage de l'éclaireur (~26 000 d'énergie).
+    intel.watch(creep.room);
     const r = intel.route(creep.room.name, roomName);
     hop = hops[creep.name] = { from: creep.room.name, to: roomName, next: r && r.length ? r[0].room : null };
   }
