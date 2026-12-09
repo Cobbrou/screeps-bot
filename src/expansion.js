@@ -40,6 +40,28 @@ function exposed(name, players) {
   return players.some((p) => Game.map.getRoomLinearDistance(p, name) <= PLAYER_RANGE);
 }
 
+// Vrai si une salle à PLAYER_RANGE ou moins de `name`, où un joueur peut s'installer (ni autoroute, ni centre de secteur,
+// ni keepers), n'a jamais été explorée : son propriétaire est inconnu, exposed ne peut pas le compter. La cible attend
+// l'éclaireur. W22S29, visée le 2026-12-07, touchait deux RCL 8 jamais vus : Mirroar (W21S29) et Jumpp (W23S28).
+function unscouted(name) {
+  const m = /^([WE])(\d+)([NS])(\d+)$/.exec(name);
+  if (!m) return false;
+  // Coordonnées continues : W0 = -1, E0 = 0 ; N0 = -1, S0 = 0.
+  const x = m[1] === 'W' ? -1 - m[2] : +m[2];
+  const y = m[3] === 'N' ? -1 - m[4] : +m[4];
+  for (let dx = -PLAYER_RANGE; dx <= PLAYER_RANGE; dx++) {
+    for (let dy = -PLAYER_RANGE; dy <= PLAYER_RANGE; dy++) {
+      const ax = x + dx < 0 ? -1 - (x + dx) : x + dx;
+      const ay = y + dy < 0 ? -1 - (y + dy) : y + dy;
+      const n = `${x + dx < 0 ? 'W' : 'E'}${ax}${y + dy < 0 ? 'N' : 'S'}${ay}`;
+      const highway = ax % 10 === 0 || ay % 10 === 0;
+      const center = ax % 10 === 5 && ay % 10 === 5;
+      if (!highway && !center && !intel.keeperRoom(n) && !intel.get(n)) return true;
+    }
+  }
+  return false;
+}
+
 // Note l'abandon de la cible, hors de son intel (réécrit à chaque passage de l'éclaireur).
 function fail(name) {
   if (!Memory.rooms) Memory.rooms = {};
@@ -73,7 +95,7 @@ function choose() {
   let best = null;
   let bestScore = -Infinity;
   for (const name in Memory.rooms) {
-    if (!intel.safe(name) || !intel.get(name).sources || failed(name) || exposed(name, players)) continue;
+    if (!intel.safe(name) || !intel.get(name).sources || failed(name) || exposed(name, players) || unscouted(name)) continue;
     for (const home of homes) {
       // Vol d'oiseau d'abord : findRoute seulement pour les salles assez proches, et seulement si le score
       // optimiste (trajet aussi court que le vol d'oiseau) peut battre le meilleur.
@@ -214,4 +236,5 @@ function raided(room) {
 module.exports.claimed = claimed;
 module.exports.raided = raided;
 module.exports.exposed = exposed;
+module.exports.unscouted = unscouted;
 module.exports.supported = supported;

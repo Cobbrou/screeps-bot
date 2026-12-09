@@ -42,4 +42,20 @@ assert.ok(exposed('E24S3', ['E22S3']));
 assert.ok(!exposed('E25S5', ['E22S3']));
 assert.ok(!exposed('E24S3', []));
 
+// Voisinage inexploré : W22S29 attend l'éclaireur tant que W21S29 (RCL 8 de Mirroar) n'a pas d'intel. Autoroutes
+// (W20, S30) et salles à keepers (W24S26…) ne comptent pas. Côté E : E2S2 voit E0 et S0 (autoroutes) à E4S4.
+const unscouted = require('../src/expansion').unscouted;
+intel.keeperRoom = (n) => /^W2[4-6]S2[4-6]$/.test(n);
+let seen = new Set();
+intel.get = (n) => (seen.has(n) ? {} : undefined);
+const around = (c, r) => { const out = []; for (let x = c[0] - r; x <= c[0] + r; x++) for (let y = c[1] - r; y <= c[1] + r; y++) out.push(`W${x}S${y}`); return out; };
+seen = new Set(around([22, 29], 2).filter((n) => n !== 'W21S29'));
+assert.ok(unscouted('W22S29'));
+seen.add('W21S29');
+assert.ok(!unscouted('W22S29'));
+seen = new Set([1, 2, 3, 4].flatMap((x) => [1, 2, 3, 4].map((y) => `E${x}S${y}`)));
+assert.ok(!unscouted('E2S2'));
+seen.delete('E1S1');
+assert.ok(unscouted('E2S2'));
+
 console.log('expansion : ok');
