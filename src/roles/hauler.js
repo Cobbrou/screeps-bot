@@ -98,18 +98,36 @@ function dispatch(creep, fullOnly) {
   return full || (fullOnly ? undefined : best);
 }
 
-// Vrai si une tour attend sa livraison (TOWER_REFILL manquant, ou le moindre manque face aux hostiles).
-function hungryTower(room, threatened) {
-  return room.find(FIND_MY_STRUCTURES, {
-    filter: (s) => s.structureType === STRUCTURE_TOWER
-      && s.store.getFreeCapacity(RESOURCE_ENERGY) >= (threatened ? 1 : TOWER_REFILL),
-  }).length > 0;
+// Vrai si le hauler doit puiser au stockage pour le spawn, les extensions ou les tours : une structure reste à livrer
+// (deliveryTarget, réservations des autres déduites) et, hors menace, il manque plus d'énergie que le filler et
+// les transporteurs en route n'en apporteront. Le 2026-12-10 sur W21S25, seul le manque comptait : structure déjà
+// réservée par le filler, les haulers reversaient au stockage ce qu'ils venaient d'y prendre, un tick sur deux
+// (~280 000 retirés en 24 h), pendant que les conteneurs des sources se remplissaient.
+function storageNeeded(creep, threatened) {
+  deliveryTarget(creep);
+  const found = !!creep.memory.deliverId;
+  // Simple consultation : pas de réservation.
+  delete creep.memory.deliverId;
+  if (!found || threatened) return found;
+  const missing = creep.room.find(FIND_MY_STRUCTURES, { filter: needsEnergy })
+    .map((s) => (s.structureType === STRUCTURE_TOWER && s.store.getFreeCapacity(RESOURCE_ENERGY) < TOWER_REFILL
+      ? 0 : s.store.getFreeCapacity(RESOURCE_ENERGY)))
+    .reduce((sum, n) => sum + n, 0);
+  let covered = 0;
+  for (const name in Game.creeps) {
+    const other = Game.creeps[name];
+    if (other === creep || other.spawning || other.room.name !== creep.room.name) continue;
+    // Le filler retourne au stockage quand il est vide : sa capacité compte en entier.
+    if (other.memory.role === 'filler') covered += other.store.getCapacity(RESOURCE_ENERGY);
+    else if (other.memory.working && other.memory.deliverId) covered += other.store[RESOURCE_ENERGY];
+  }
+  return missing > covered;
 }
 
 // Où prendre l'énergie : tas hors des sources, pierre tombale ou ruine (en début de trajet), sinon la source
 // attribuée pour le trajet (`creep.memory.haul`, choisie par dispatch) : son tas ou son conteneur (sources.pickFrom).
-// Le stockage remplace une source trop maigre quand spawn, extensions ou une tour attendent : sans ça, une tour
-// loin des sources reste vide pendant une attaque, stockage plein.
+// Le stockage remplace une source trop maigre quand spawn, extensions ou une tour attendent (storageNeeded) : sans ça,
+// une tour loin des sources reste vide pendant une attaque, stockage plein.
 // Retourne l'objet où puiser, ou { wait, range } : où attendre que la source produise.
 // Le tas du dépôt des upgraders (sources.depotReserved, dépôt sans conteneur) leur est laissé.
 // Tas, pierres tombales et ruines près d'un hostile (DANGER_RANGE) sont laissés.
@@ -126,7 +144,8 @@ function pickupTarget(creep) {
   if (dropped) return dropped;
 
   let target = Game.getObjectById(creep.memory.pickupId);
-  if (target && target.store[RESOURCE_ENERGY] && safe(target)) return target;
+  // Le stockage est rechoisi à chaque tick : le besoin a pu être couvert en chemin.
+  if (target && target !== room.storage && target.store[RESOURCE_ENERGY] && safe(target)) return target;
   delete creep.memory.pickupId;
   if (!creep.memory.haul) {
     const remains = [...room.find(FIND_TOMBSTONES), ...room.find(FIND_RUINS)].filter((o) => o.store[RESOURCE_ENERGY] > 0 && safe(o) && move.reachable(creep, o));
@@ -160,9 +179,8 @@ function pickupTarget(creep) {
   }
   const storage = room.storage;
   if (stock(source) < free && storage && storage.store[RESOURCE_ENERGY] >= free
-    && (room.energyAvailable < room.energyCapacityAvailable || hungryTower(room, hostiles.length > 0))) {
+    && storageNeeded(creep, hostiles.length > 0)) {
     delete creep.memory.haul;
-    creep.memory.pickupId = storage.id;
     return storage;
   }
   const box = sources.container(source);
@@ -354,3 +372,4 @@ module.exports.run = function (creep) {
 
 module.exports.deliver = deliver;
 module.exports.deliveryTarget = deliveryTarget;
+module.exports.storageNeeded = storageNeeded;

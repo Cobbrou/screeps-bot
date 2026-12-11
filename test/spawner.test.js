@@ -30,6 +30,9 @@ assert.strictEqual(emergencyRole({ hauler: 2 }, { hauler: 2 }, false), 'harveste
 // Haulers morts, mineur vivant : hauler s'il est voulu ; sources toutes liées (aucun voulu), harvester.
 assert.strictEqual(emergencyRole({ miner: 2 }, { hauler: 1 }, false), 'hauler');
 assert.strictEqual(emergencyRole({ miner: 2 }, { hauler: 0 }, false), 'harvester');
+// Filler en fin de vie (non compté) et aucun hauler : son successeur, sauf stockage vide.
+assert.strictEqual(emergencyRole({ miner: 2 }, { hauler: 0, filler: 1 }, false, true), 'filler');
+assert.strictEqual(emergencyRole({ miner: 2 }, { hauler: 0, filler: 1 }, false, false), 'harvester');
 
 // Builders d'entretien en renfort : mur de la coupe sous sa cible, RCL 7 et stockage au-dessus de FORTIFY_FLOOR.
 const room = (level, energy) => ({ controller: { level }, storage: { store: { energy } } });

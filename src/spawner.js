@@ -491,8 +491,12 @@ function buildBody(role, energy, room, sourceId, target) {
 // alimenter, filler sans stock, `fed`). Mineur vivant et hauler voulu : le hauler suffit. Sinon récolteur.
 // Le 2026-11-24 sur E25S3, deux haulers morts ensemble pendant que les deux spawns créaient des transporteurs distants :
 // un harvester de 3 350 à la place d'un hauler de 1 050.
-function emergencyRole(counts, wanted, fed) {
+// Filler voulu (sources toutes liées) et stock au stockage (`stocked`) : le filler suffit. Le 2026-12-10 sur W21S25, sans
+// hauler, le filler en fin de vie ne comptait plus : un harvester de 1 800 a vidé les extensions, et son successeur est
+// né avec 300 d'énergie (4 CARRY), extensions à sec pendant toute sa vie.
+function emergencyRole(counts, wanted, fed, stocked) {
   if (counts.harvester || fed || (counts.hauler && counts.miner)) return undefined;
+  if (wanted.filler && stocked) return 'filler';
   return counts.miner && wanted.hauler ? 'hauler' : 'harvester';
 }
 
@@ -601,11 +605,12 @@ module.exports.run = function () {
     const room = spawn.room;
     const roomCounts = counts[room.name] = counts[room.name] || {};
 
-    const fed = roomCounts.filler && room.storage && room.storage.store[RESOURCE_ENERGY] > 0;
+    const stocked = !!room.storage && room.storage.store[RESOURCE_ENERGY] > 0;
+    const fed = roomCounts.filler && stocked;
     const remoteNeed = remoteMining.missing(room, remote, reservers);
     const net = netIncome(room, miners, carry[room.name], remote, upkeep[room.name]);
     const wanted = targets(room, roomCounts, miners, carry[room.name], remoteNeed, net, work[room.name] || {});
-    const role = emergencyRole(roomCounts, wanted, fed) || Object.keys(wanted).find((r) => (roomCounts[r] || 0) < wanted[r]);
+    const role = emergencyRole(roomCounts, wanted, fed, stocked) || Object.keys(wanted).find((r) => (roomCounts[r] || 0) < wanted[r]);
     if (!role) return;
 
     const memory = { role, room: room.name };
