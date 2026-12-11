@@ -60,6 +60,8 @@ const WARDENS = 2;
 // Stockage bas (room.memory.storageLow) : au moins 2 haulers, pour qu'un hauler mort ne laisse pas spawn et
 // extensions vides (E25S3, 2026-11-28 : un seul hauler, extensions à 13 %).
 const STORAGE_LOW_HAULERS = 2;
+// Hauler du spawn (sources.local) : part de la capacité de la salle portée par trajet (750 d'énergie, 500 portés au RCL 5).
+const LOCAL_HAULER_SHARE = 0.25;
 // Soutien d'une salle voisine jeune (expansion.supported). Carrier : 1 250 d'énergie pour ~200 ticks d'aller-retour,
 // ~6 énergie/tick chacun. Pioneers : 16 WORK chacun, de quoi dépenser ces ~37 énergie/tick et les 20 de ses sources.
 // Garde : corps de tueur (remoteMining.KILLER_BODY) si la salle le paie, sinon 12 RANGED_ATTACK (120 PV/tick), de quoi
@@ -148,6 +150,11 @@ function upgraderRatio(room) {
   return scan && scan.roads ? 4 : 2;
 }
 
+// CARRY de l'upgrader posté : un, deux avec un lien au hub.
+function upgraderCarry(room) {
+  return sources.hubLink(room) ? 2 : 1;
+}
+
 // Revenu laissé aux upgraders : hors chantier, la dépense du builder vivant (murs, réparations) est retirée du revenu.
 // Sans ça, l'upgrader est taillé sur tout le revenu, le stockage se vide et il attend en pause la moitié du temps.
 // Pendant les chantiers sous upgraders.BUILD_PAUSE_RCL, l'amélioration continue avec la part du revenu que les builders
@@ -212,6 +219,14 @@ function netIncome(room, miners, carry, remote, upkeep) {
   const perEnergy = Memory.enclosed ? ENCLOSED_STORED_PER_ENERGY : STORED_PER_ENERGY;
   const stored = room.storage ? Math.floor(Math.max(room.storage.store[RESOURCE_ENERGY] - upgraders.storageHigh(room), 0) / perEnergy) : 0;
   return local + remoteMining.income(room, remote) + stored - (upkeep || 0);
+}
+
+// Vrai si une tour est sous la moitié de son énergie : le petit hauler du spawn (sources.local) ne suit pas (siège),
+// ou elle est trop loin de lui.
+function towerLow(room) {
+  return room.find(FIND_MY_STRUCTURES, {
+    filter: (s) => s.structureType === STRUCTURE_TOWER && s.store[RESOURCE_ENERGY] < TOWER_CAPACITY / 2,
+  }).length > 0;
 }
 
 // Vrai si la salle monte sa coupe avec FORTIFY_BUILDERS : `damaged` (defense.damagedStructure) est un mur ou rempart.
@@ -308,8 +323,12 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
   // en fin de vie sont remplacés, seule l'augmentation attend la fin des chantiers.
   // Vigilance (defense.vigil, mode sans échec indisponible) : un seul upgrader, l'énergie reste à la défense.
   const maxUp = defense.vigil(room) ? 1 : upgraders.spots(room);
-  const moreUp = !upgraders.paused(room) && up < maxUp
-    && ((urgent && !up) || (building && !shared ? up < (room.memory.upgraders || 0) : funded));
+  // En pause (stockage bas, chantiers) avec des liens : un upgrader quand même, lui seul vide le lien du hub dans le stockage.
+  const paused = upgraders.paused(room);
+  const pump = paused && !up && !!sources.hubLink(room) && !defense.intruders(room).length;
+  const local = sources.local(room);
+  const moreUp = up < maxUp && (pump
+    || (!paused && ((urgent && !up) || (building && !shared ? up < (room.memory.upgraders || 0) : funded))));
   const upgrader = up + (moreUp ? 1 : 0);
   if (!building || shared) room.memory.upgraders = upgrader;
   const need = list.reduce((sum, s) => sum + haulCapacity(room, s, (miners[s.id] || {}).work), 0);
@@ -327,7 +346,8 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
     // de source sans lien est plein (à moitié plein, le seuil créait un hauler de trop ; trajets plus lents ou plus longs que prévu : fatigue hors route, livraisons au contrôleur),
     // dans la limite de HAUL_BACKLOG_RATIO fois le besoin. Source liée exclue : un hauler de plus coûterait plus que ce stock,
     // ramassé en passant par ceux qui existent.
-    hauler: Math.max(need && room.memory.storageLow ? STORAGE_LOW_HAULERS : 0, (roomCounts.hauler || 0)
+    // Au moins un, petit, pour le spawn et les extensions quand les sources sont plus proches que le stockage (sources.local).
+    hauler: Math.max(need && room.memory.storageLow ? STORAGE_LOW_HAULERS : 0, local ? 1 : 0, (roomCounts.hauler || 0)
       + (need > (carry || 0)
         || (!full && (carry || 0) < need * HAUL_BACKLOG_RATIO
           && list.some((s) => { const box = sources.container(s); return box && !sources.sourceLink(s) && box.store.getFreeCapacity(RESOURCE_ENERGY) === 0; }))
@@ -341,7 +361,9 @@ function targets(room, roomCounts, miners, carry, remoteNeed, net, work) {
     // Sources toutes liées (aucun hauler voulu) : un filler remplit spawn, extensions et tours depuis le stockage.
     // Lien du hub et de chaque source exigés : sinon un besoin nul veut dire « pas de mineur actif » (mineur en fin de vie
     // sur une source sans lien), et c'est le mineur qui doit passer, pas 81 ticks de spawn de filler.
-    filler: room.storage && sources.hubLink(room) && !need && list.every((s) => sources.sourceLink(s)) ? 1 : 0,
+    // Spawn rempli depuis les sources (sources.local) : seulement en secours, pour une tour presque vide.
+    filler: room.storage && sources.hubLink(room) && !need && list.every((s) => sources.sourceLink(s))
+      && (!local || towerLow(room)) ? 1 : 0,
     // Juste après l'économie de base : sans mode sans échec, la coupe ne tient que par eux face à un raid boosté.
     warden: defense.vigil(room) ? WARDENS : 0,
     // Expansion et soutien d'une salle jeune avant la récolte distante, qui ne prend alors que le temps de spawn restant.
@@ -473,11 +495,13 @@ function buildBody(role, energy, room, sourceId, target) {
   // 800 → 6 WORK ; à 4 : 2 300 → 20 WORK).
   if (role === 'upgrader' && room && sources.depot(room) && energy >= BODYPART_COST[CARRY] + 250) {
     const per = upgraderRatio(room);
-    const budget = energy - BODYPART_COST[CARRY];
+    // Deuxième CARRY avec un lien au hub : il en verse aussi le surplus au stockage (upgrader.run).
+    const carry = upgraderCarry(room);
+    const budget = energy - carry * BODYPART_COST[CARRY];
     const moves = (w) => Math.ceil(w / per);
     let work = MAX_CREEP_SIZE - 1;
-    while (work * BODYPART_COST[WORK] + moves(work) * BODYPART_COST[MOVE] > budget || 1 + work + moves(work) > MAX_CREEP_SIZE) work--;
-    return [CARRY, ...Array(work).fill(WORK), ...Array(moves(work)).fill(MOVE)];
+    while (work * BODYPART_COST[WORK] + moves(work) * BODYPART_COST[MOVE] > budget || carry + work + moves(work) > MAX_CREEP_SIZE) work--;
+    return [...Array(carry).fill(CARRY), ...Array(work).fill(WORK), ...Array(moves(work)).fill(MOVE)];
   }
   if (role === 'builder' && room && !room.find(FIND_MY_CONSTRUCTION_SITES).length) {
     const units = room.controller.level >= REPAIR_BUILDER_LATE_RCL ? REPAIR_BUILDER_UNITS_LATE : REPAIR_BUILDER_UNITS;
@@ -564,7 +588,10 @@ module.exports.run = function () {
     // Upgrader, filler, tueur de keepers, défenseur et gardien en fin de vie ne comptent plus : leur successeur prend
     // la relève sans trou. Le 2026-11-28, le défenseur d'E25S3 est mort de vieillesse pendant que l'équipe de deadlydd
     // entrait par l'ouest, sans remplaçant : le spawn venait de partir sur un builder.
-    if (!(dying && ['upgrader', 'filler', 'keeperKiller', 'defender', 'warden'].includes(role))) {
+    // Hauler seul à remplir le spawn (sources.local) : de même.
+    const relieved = ['upgrader', 'filler', 'keeperKiller', 'defender', 'warden'].includes(role)
+      || (role === 'hauler' && creep.room.name === room && sources.local(creep.room));
+    if (!(dying && relieved)) {
       counts[room][role] = (counts[room][role] || 0) + 1;
     }
     if (creep.memory.role === 'miner') addMiner(creep.memory.sourceId, creep.body, dying);
@@ -644,8 +671,8 @@ module.exports.run = function () {
     // pleine de la salle, il porte plusieurs fois la production et paie son entretien pour rien. Le renfort
     // (conteneur plein) couvre les écarts. Les sources liées (besoin nul) ne comptent pas.
     if (role === 'hauler') {
-      const share = HAUL_SHARE_MARGIN
-        * Math.max(0, ...sources.list(room).map((s) => haulCapacity(room, s, (miners[s.id] || {}).work)));
+      const share = Math.max(sources.local(room) ? room.energyCapacityAvailable * LOCAL_HAULER_SHARE : 0, HAUL_SHARE_MARGIN
+        * Math.max(0, ...sources.list(room).map((s) => haulCapacity(room, s, (miners[s.id] || {}).work))));
       const ratio = haulerRatio(room);
       const units = Math.max(1, Math.ceil(share / (ratio * CARRY_CAPACITY)));
       energy = Math.min(energy, units * (ratio * BODYPART_COST[CARRY] + BODYPART_COST[MOVE]));
@@ -667,9 +694,9 @@ module.exports.run = function () {
     if (role === 'upgrader') {
       const roomWork = work[room.name] || {};
       const lack = Math.floor(upgradeBudget(room, net, roomWork) / UPGRADE_SPEND - (roomWork.upgrader || 0));
-      // Dépôt plein (depotFull) : corps plein, le stock suffit à le nourrir.
-      const parts = depotFull(room) ? MAX_CREEP_SIZE : Math.max(lack, MIN_UPGRADER_WORK);
-      energy = Math.min(energy, BODYPART_COST[CARRY] + parts * BODYPART_COST[WORK] + Math.ceil(parts / upgraderRatio(room)) * BODYPART_COST[MOVE]);
+      // Dépôt plein (depotFull) : corps plein, le stock suffit à le nourrir. En pause : il ne fait que vider le lien du hub.
+      const parts = upgraders.paused(room) ? MIN_UPGRADER_WORK : depotFull(room) ? MAX_CREEP_SIZE : Math.max(lack, MIN_UPGRADER_WORK);
+      energy = Math.min(energy, upgraderCarry(room) * BODYPART_COST[CARRY] + parts * BODYPART_COST[WORK] + Math.ceil(parts / upgraderRatio(room)) * BODYPART_COST[MOVE]);
     }
     const body = buildBody(role, energy, room, memory.sourceId, memory.target);
     if (!body.length) return;

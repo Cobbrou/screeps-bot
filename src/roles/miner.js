@@ -30,11 +30,16 @@ module.exports.run = function (creep) {
 // dès qu'il peut en remettre LINK_SEND. Lien ou hub plein (upgraders en pause) : la récolte déborde
 // dans le conteneur, que les haulers vident comme avant.
 const LINK_SEND = LINK_CAPACITY / 2;
+// Spawn rempli depuis les conteneurs des sources (sources.local) : le conteneur passe avant le lien sous ce stock.
+// Sans verser au lien, la récolte déborde du CARRY dans le conteneur.
+const LOCAL_STOCK = CONTAINER_CAPACITY / 4;
 function feedLink(creep, source) {
   if (!creep.store.getCapacity()) return;
   const link = sources.sourceLink(source);
   if (!link) return;
-  if (creep.store[RESOURCE_ENERGY] && link.store.getFreeCapacity(RESOURCE_ENERGY)) creep.transfer(link, RESOURCE_ENERGY);
+  const box = sources.container(source);
+  const keep = box && box.store[RESOURCE_ENERGY] < LOCAL_STOCK && sources.local(creep.room);
+  if (!keep && creep.store[RESOURCE_ENERGY] && link.store.getFreeCapacity(RESOURCE_ENERGY)) creep.transfer(link, RESOURCE_ENERGY);
   const hub = !link.cooldown && sources.hubLink(creep.room);
   const amount = hub ? Math.min(link.store[RESOURCE_ENERGY], hub.store.getFreeCapacity(RESOURCE_ENERGY)) : 0;
   if (amount >= LINK_SEND) link.transferEnergy(hub, amount);

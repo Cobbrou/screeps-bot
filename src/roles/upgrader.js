@@ -181,7 +181,12 @@ function run(creep) {
     return;
   }
   const fromLink = link && link.store[RESOURCE_ENERGY] && creep.pos.isNearTo(link);
-  if ((fromLink || creep.pos.isNearTo(depot.pos)) && !paused(room) && creep.store.getFreeCapacity(RESOURCE_ENERGY)) {
+  // Le lien reçoit plus que l'amélioration ne consomme : le surplus part au stockage, un tick sur deux (retrait puis dépôt),
+  // sans quoi le lien plein bloque les envois des sources. Reste de quoi améliorer ce tick et le suivant.
+  const spare = creep.store[RESOURCE_ENERGY] - 2 * creep.getActiveBodyparts(WORK);
+  if (fromLink && spare > 0 && depot.container === room.storage && !paused(room) && creep.pos.isNearTo(room.storage)) {
+    creep.transfer(room.storage, RESOURCE_ENERGY, spare);
+  } else if ((fromLink || creep.pos.isNearTo(depot.pos)) && !paused(room) && creep.store.getFreeCapacity(RESOURCE_ENERGY)) {
     const pile = !depot.container && sources.depotPile(depot);
     if (fromLink) creep.withdraw(link, RESOURCE_ENERGY);
     else if (pile) creep.pickup(pile);

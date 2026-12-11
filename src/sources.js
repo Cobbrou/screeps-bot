@@ -174,6 +174,18 @@ function linked(source) {
   return !!sourceLink(source) && !!hubLink(source.room) && container(source).store[RESOURCE_ENERGY] <= HAUL_BACKLOG;
 }
 
+// Vrai si le spawn et les extensions se remplissent aux conteneurs des sources, plus proches du spawn que le stockage :
+// un petit hauler y suffit (spawner), les liens portent le reste au stockage (upgrader.run). Sources toutes liées et
+// minées ; faux dès qu'un conteneur s'engorge (linked) ou qu'un mineur manque : haulers et filler reprennent.
+// Le 2026-12-11 sur W21S25 (sources à 8 cases du spawn, stockage à 60), haulers et filler coûtaient 44 600 d'énergie
+// par jour pour porter l'énergie au stockage et l'en ramener.
+function local(room) {
+  const routes = room.memory.routes || {};
+  const hub = room.controller && routes[room.controller.id];
+  if (!room.storage || !hub || !hubLink(room)) return false;
+  return list(room).every((s) => routes[s.id] && routes[s.id].length < hub.length && linked(s) && mined(s));
+}
+
 // Vrai si ce tas est le dépôt des upgraders : la case du dépôt tant qu'il n'a pas de conteneur (avant le conteneur du hub).
 // Le reste de l'énergie au sol près du contrôleur est à ramasser : avec le stockage, les upgraders ne prennent plus
 // rien au sol, et les remboursements des créeps recyclés au spawn voisin s'y perdaient (833 en 44,24 sur E25S3, 2026-11-27).
@@ -379,4 +391,4 @@ function pickFrom(pile, box, free) {
   return inBox ? box : undefined;
 }
 
-module.exports = { list, spots, container, waitSpot, depot, depotPile, depotReserved, mainSpawn, hubLink, sourceLink, linked, HAUL_BACKLOG, harvest, harvestSource, collect, goBack, stepAway, forget, pickFrom };
+module.exports = { list, spots, container, waitSpot, depot, depotPile, depotReserved, mainSpawn, hubLink, sourceLink, linked, local, HAUL_BACKLOG, harvest, harvestSource, collect, goBack, stepAway, forget, pickFrom };

@@ -14,6 +14,9 @@ const TOWER_REFILL = 200;
 const DANGER_RANGE = 5;
 // Hauler à moitié plein : reprise minimale au pied de sa source pour compléter, sinon il part livrer.
 const MIN_TOPUP = 100;
+// Hauler du spawn (sources.local) : énergie au sol, pierres tombales et ruines plus loin du spawn laissées, pour ne pas
+// laisser les extensions vides pendant le trajet.
+const LOCAL_RANGE = 20;
 // Ticks gardés en plus de l'aller-retour estimé avant une collecte : ramassage, détours.
 const END_MARGIN = 20;
 
@@ -22,7 +25,7 @@ const END_MARGIN = 20;
 // Le 2026-11-28 sur E25S3, un hauler à ~30 ticks de vie est parti vider la pierre tombale d'un invader à 39,38,
 // mort plein (700) sur le chemin du retour.
 function tooOld(creep, pos) {
-  const home = creep.room.storage || creep.pos.findClosestByRange(FIND_MY_SPAWNS);
+  const home = (!sources.local(creep.room) && creep.room.storage) || creep.pos.findClosestByRange(FIND_MY_SPAWNS);
   if (!home || creep.ticksToLive === undefined) return false;
   return creep.ticksToLive <= creep.pos.getRangeTo(pos) + 2 * home.pos.getRangeTo(pos) + END_MARGIN;
 }
@@ -134,7 +137,10 @@ function storageNeeded(creep, threatened) {
 function pickupTarget(creep) {
   const room = creep.room;
   const hostiles = defense.threats(room);
-  const safe = (o) => !hostiles.some((h) => h.pos.inRangeTo(o, DANGER_RANGE));
+  const local = sources.local(room);
+  const spawn = local && sources.mainSpawn(room);
+  const safe = (o) => !hostiles.some((h) => h.pos.inRangeTo(o, DANGER_RANGE))
+    && (!spawn || spawn.pos.inRangeTo(o, LOCAL_RANGE));
   const roomSources = sources.list(room);
   const dropped = creep.pos.findClosestByRange(FIND_DROPPED_RESOURCES, {
     filter: (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= 50
@@ -178,7 +184,7 @@ function pickupTarget(creep) {
     }
   }
   const storage = room.storage;
-  if (stock(source) < free && storage && storage.store[RESOURCE_ENERGY] >= free
+  if (!local && stock(source) < free && storage && storage.store[RESOURCE_ENERGY] >= free
     && storageNeeded(creep, hostiles.length > 0)) {
     delete creep.memory.haul;
     return storage;
@@ -327,9 +333,17 @@ function deliveryTarget(creep, skip) {
 // Livre la cible. Si le transfer la remplit et qu'il reste de l'énergie, le hauler part déjà vers la suivante
 // au lieu de perdre un tick sur place ; s'il se vide, il repart déjà vers sa collecte (hauler local seulement :
 // le remoteHauler, qui livre aussi par ici, retourne à sa salle distante).
+// Hauler du spawn (sources.local) sans structure à remplir : attend plein près du spawn, les liens remplissent le stockage.
 function deliver(creep) {
   const target = deliveryTarget(creep);
   if (!target) return;
+  if (creep.memory.role === 'hauler' && !creep.memory.deliverId && sources.local(creep.room)) {
+    const spawn = sources.mainSpawn(creep.room);
+    // Charge entamée : complétée aux sources.
+    if (creep.store.getFreeCapacity()) creep.memory.working = false;
+    else if (spawn && !creep.pos.inRangeTo(spawn, 3)) move.to(creep, spawn, { range: 3 });
+    return;
+  }
   if (target instanceof RoomPosition) {
     if (creep.pos.isEqualTo(target)) {
       creep.drop(RESOURCE_ENERGY);
